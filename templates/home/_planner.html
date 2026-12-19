@@ -14,9 +14,27 @@
             <li><span class="chip is-teal">Ausencia aprobada</span></li>
             <li><span class="chip is-amber">Pendiente de aprobar</span></li>
             <li><span class="chip is-neutral">Festivo</span></li>
+            <li><span class="chip is-red">Vence</span></li>
+            <li><span class="chip is-amber">Fecha interna</span></li>
+            <li><span class="chip is-green">Entregado</span></li>
         </ul>
     </section>
     <aside class="side">
+        <div>
+            <h3>Próximos vencimientos</h3>
+            {% if planner.upcoming.is_empty() %}
+            <div class="empty">
+                <strong>Sin vencimientos</strong>
+                <p>Los entregables abiertos con fecha comprometida aparecerán aquí.</p>
+            </div>
+            {% else %}
+            <ul class="agenda">
+                {% for line in planner.upcoming %}
+                <li><span class="when">{{ line.when }}</span><strong>{{ line.title }}</strong><small>{% if let Some(key) = line.key %}{{ key }} · {% endif %}{{ line.owner }}{% if let Some(internal) = line.internal %} · interna {{ internal }}{% endif %}{% if let Some(original) = line.original %} <s>{{ original }}</s>{% endif %}</small></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
         <div>
             <h3>Esta semana</h3>
             {% if planner.week.is_empty() %}

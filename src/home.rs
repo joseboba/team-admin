@@ -8,11 +8,16 @@ use time::Date;
 
 use crate::absences::{self, WeekLine};
 use crate::auth::{AnyRole, Auth, CurrentUser, Nav, Role};
-use crate::calendar::{self, Day, Mark, Month};
+use crate::calendar::{self, Dates, Day, Mark, Month};
+use crate::deliverables;
 use crate::error::AppError;
 use crate::holidays;
 use crate::jira::{self, SyncStatus, Trigger};
 use crate::state::AppState;
+
+const SHORT_TITLE_CHARS: usize = 18;
+const UPCOMING_LIMIT: i64 = 5;
+const DUE_SOON_DAYS: i32 = 14;
 
 pub struct Stat {
     value: String,
@@ -20,10 +25,20 @@ pub struct Stat {
     href: Option<String>,
 }
 
+pub struct UpcomingLine {
+    when: String,
+    title: String,
+    key: Option<String>,
+    owner: String,
+    internal: Option<String>,
+    original: Option<String>,
+}
+
 pub struct Planner {
     month: Month,
     days: Vec<Day>,
     week: Vec<WeekLine>,
+    upcoming: Vec<UpcomingLine>,
     stats: Vec<Stat>,
 }
 
@@ -64,6 +79,151 @@ struct MonthAbsence {
     end_date: Date,
     hours: Option<f64>,
     status: String,
+}
+
+#[derive(FromRow)]
+struct MonthDeliverable {
+    title: String,
+    jira_key: Option<String>,
+    status: String,
+    committed_date: Option<Date>,
+    internal_date: Option<Date>,
+    delivered_on: Option<Date>,
+}
+
+#[derive(FromRow)]
+struct UpcomingRecord {
+    title: String,
+    jira_key: Option<String>,
+    owner: Option<String>,
+    committed_date: Date,
+    internal_date: Option<Date>,
+    original_committed: Option<Date>,
+}
+
+fn visible_owner(viewer: &CurrentUser) -> Option<i64> {
+    match viewer.role {
+        Role::Dev => Some(viewer.id),
+        Role::Tl | Role::Manager => None,
+    }
+}
+
+fn deliverable_label(deliverable: &MonthDeliverable) -> String {
+    match &deliverable.jira_key {
+        Some(key) => key.clone(),
+        None if deliverable.title.chars().count() > SHORT_TITLE_CHARS => {
+            let head: String = deliverable.title.chars().take(SHORT_TITLE_CHARS).collect();
+            format!("{}…", head.trim_end())
+        }
+        None => deliverable.title.clone(),
+    }
+}
+
+fn deliverable_mark(tone: &'static str, prefix: &str, deliverable: &MonthDeliverable) -> Mark {
+    let detail = match &deliverable.jira_key {
+        Some(key) => format!("{key} · {}", deliverable.title),
+        None => deliverable.title.clone(),
+    };
+    Mark {
+        tone,
+        text: format!("{prefix} · {}", deliverable_label(deliverable)),
+        title: format!("{prefix} · {detail}"),
+    }
+}
+
+fn deliverable_marks(deliverables: &[MonthDeliverable], day: Date) -> Vec<Mark> {
+    let open = |deliverable: &&MonthDeliverable| {
+        matches!(
+            deliverable.status.as_str(),
+            "todo" | "in_progress" | "in_review"
+        )
+    };
+    let due = deliverables
+        .iter()
+        .filter(open)
+        .filter(|deliverable| deliverable.committed_date == Some(day))
+        .map(|deliverable| deliverable_mark("is-red", "Vence", deliverable));
+    let internal = deliverables
+        .iter()
+        .filter(open)
+        .filter(|deliverable| deliverable.internal_date == Some(day))
+        .map(|deliverable| deliverable_mark("is-amber", "Interna", deliverable));
+    let delivered = deliverables
+        .iter()
+        .filter(|deliverable| {
+            deliverable.status == "delivered" && deliverable.delivered_on == Some(day)
+        })
+        .map(|deliverable| deliverable_mark("is-green", "Entregado", deliverable));
+    due.chain(internal).chain(delivered).collect()
+}
+
+async fn month_deliverables(
+    pool: &PgPool,
+    viewer: &CurrentUser,
+    month: &Month,
+) -> Result<Vec<MonthDeliverable>, AppError> {
+    Ok(sqlx::query_as(
+        "select title, jira_key, status, committed_date, internal_date, delivered_on
+         from deliverables
+         where status <> 'cancelled'
+           and ($1::bigint is null or owner_id = $1)
+           and (committed_date between $2 and $3 or internal_date between $2 and $3
+                or delivered_on between $2 and $3)
+         order by coalesce(committed_date, internal_date, delivered_on), id",
+    )
+    .bind(visible_owner(viewer))
+    .bind(month.first)
+    .bind(month.last)
+    .fetch_all(pool)
+    .await?)
+}
+
+async fn upcoming_deliverables(
+    pool: &PgPool,
+    viewer: &CurrentUser,
+    dates: Dates,
+) -> Result<Vec<UpcomingLine>, AppError> {
+    let records: Vec<UpcomingRecord> = sqlx::query_as(
+        "select d.title, d.jira_key, u.name as owner, d.committed_date, d.internal_date,
+            committed_original(d.id) as original_committed
+         from deliverables d left join users u on u.id = d.owner_id
+         where d.status in ('todo', 'in_progress', 'in_review')
+           and d.committed_date is not null
+           and ($1::bigint is null or d.owner_id = $1)
+         order by d.committed_date, d.id
+         limit $2",
+    )
+    .bind(visible_owner(viewer))
+    .bind(UPCOMING_LIMIT)
+    .fetch_all(pool)
+    .await?;
+    Ok(records
+        .into_iter()
+        .map(|record| UpcomingLine {
+            when: dates.day(record.committed_date),
+            internal: record.internal_date.map(|date| dates.day(date)),
+            original: record
+                .original_committed
+                .filter(|original| *original != record.committed_date)
+                .map(|original| dates.day(original)),
+            owner: record
+                .owner
+                .unwrap_or_else(|| "Sin responsable".to_string()),
+            title: record.title,
+            key: record.jira_key,
+        })
+        .collect())
+}
+
+async fn due_soon(pool: &PgPool) -> Result<i64, AppError> {
+    Ok(sqlx::query_scalar(
+        "select count(*) from deliverables
+         where status in ('todo', 'in_progress', 'in_review')
+           and committed_date between current_date and current_date + $1::int",
+    )
+    .bind(DUE_SOON_DAYS)
+    .fetch_one(pool)
+    .await?)
 }
 
 fn stat(value: impl ToString, label: &'static str, href: Option<&str>) -> Stat {
@@ -144,6 +304,7 @@ async fn planner(
     .fetch_all(pool)
     .await?;
     let absences = month_absences(pool, user, &month).await?;
+    let deliverables = month_deliverables(pool, user, &month).await?;
     let days = month.layout(today, |day| {
         let holidays = holiday_days
             .iter()
@@ -180,12 +341,16 @@ async fn planner(
                     },
                 }
             });
-        holidays.chain(people).collect()
+        holidays
+            .chain(deliverable_marks(&deliverables, day))
+            .chain(people)
+            .collect()
     });
     let planner = Planner {
         month,
         days,
         week: absences::week_absences(pool, user).await?,
+        upcoming: upcoming_deliverables(pool, user, Dates::new(today)).await?,
         stats: Vec::new(),
     };
     Ok((planner, absences, holiday_days.len()))
@@ -214,6 +379,12 @@ pub async fn home(
                     "por aprobar",
                     Some("/absences/inbox"),
                 ),
+                stat(
+                    deliverables::pending_requests(pool).await?,
+                    "cambios de fecha por aprobar",
+                    Some("/date-requests"),
+                ),
+                stat(due_soon(pool).await?, "vencen en 14 días", None),
                 stat(approved, "aprobadas en el mes", None),
                 stat(holidays_in_month, "festivos del mes", None),
                 stat(

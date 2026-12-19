@@ -232,3 +232,272 @@ async fn month_pages_share_the_month_head(pool: PgPool) {
         assert!(page.contains(&format!("href=\"{path}?month=2027-02\">Siguiente</a>")));
     }
 }
+
+async fn insert_deliverable(
+    pool: &PgPool,
+    title: &str,
+    key: Option<&str>,
+    owner: Option<i64>,
+    status: &str,
+    dates: (Option<&str>, Option<&str>, Option<&str>),
+) -> i64 {
+    sqlx::query_scalar(
+        "insert into deliverables (title, jira_key, owner_id, status, committed_date, internal_date, delivered_on)
+         values ($1, $2, $3, $4, $5::text::date, $6::text::date, $7::text::date) returning id",
+    )
+    .bind(title)
+    .bind(key)
+    .bind(owner)
+    .bind(status)
+    .bind(dates.0)
+    .bind(dates.1)
+    .bind(dates.2)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn reschedule(pool: &PgPool, id: i64, from: &str, to: &str) {
+    let mut tx = pool.begin().await.unwrap();
+    for (old, new, category, note) in [
+        (None, from, "initial", None),
+        (Some(from), to, "scope", Some("Cambio de alcance")),
+    ] {
+        sqlx::query(
+            "insert into date_changes (deliverable_id, field, old_date, new_date, reason_category, reason_note, source, changed_by)
+             values ($1, 'committed', $2::text::date, $3::text::date, $4, $5, 'portal', (select id from users where role = 'tl'))",
+        )
+        .bind(id)
+        .bind(old)
+        .bind(new)
+        .bind(category)
+        .bind(note)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query("update deliverables set committed_date = $2::text::date where id = $1")
+        .bind(id)
+        .bind(to)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn month_calendar_marks_deliverable_dates(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_deliverable(
+        &pool,
+        "Modulo de reportes",
+        Some("DEV-12"),
+        Some(seeded.dev_a),
+        "in_progress",
+        (Some("2027-01-15"), Some("2027-01-12"), None),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "Carga masiva de clientes historicos",
+        None,
+        Some(seeded.dev_a),
+        "todo",
+        (Some("2027-01-20"), None, None),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "Listo",
+        Some("DEV-13"),
+        Some(seeded.dev_a),
+        "delivered",
+        (Some("2027-01-18"), Some("2027-01-14"), Some("2027-01-13")),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "Cancelado",
+        Some("DEV-14"),
+        Some(seeded.dev_a),
+        "cancelled",
+        (Some("2027-01-21"), Some("2027-01-19"), None),
+    )
+    .await;
+
+    let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
+    assert!(page.contains(
+        "<span class=\"chip is-red\" title=\"Vence · DEV-12 · Modulo de reportes\">Vence · DEV-12</span>"
+    ));
+    assert!(page.contains(
+        "<span class=\"chip is-amber\" title=\"Interna · DEV-12 · Modulo de reportes\">Interna · DEV-12</span>"
+    ));
+    assert!(page.contains(">Vence · Carga masiva de cl…</span>"));
+    assert!(page.contains(
+        "<span class=\"chip is-green\" title=\"Entregado · DEV-13 · Listo\">Entregado · DEV-13</span>"
+    ));
+    assert!(!page.contains("Vence · DEV-13"));
+    assert!(!page.contains("Interna · DEV-13"));
+    assert!(!page.contains("DEV-14"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_deliverable(
+        &pool,
+        "De Ana",
+        Some("DEV-21"),
+        Some(seeded.dev_a),
+        "todo",
+        (Some("2027-01-15"), None, None),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "De Beto",
+        Some("DEV-22"),
+        Some(seeded.dev_b),
+        "todo",
+        (Some("2027-01-16"), None, None),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "Sin dueño",
+        Some("DEV-23"),
+        None,
+        "todo",
+        (Some("2027-01-17"), None, None),
+    )
+    .await;
+
+    for cookie in [&cookies.tl, &cookies.manager] {
+        let page = home(&cookies, "/?month=2027-01", cookie).await;
+        assert!(page.contains("Vence · DEV-21") && page.contains("Vence · DEV-22"));
+        assert!(page.contains("Vence · DEV-23"));
+    }
+    let ana = home(&cookies, "/?month=2027-01", &cookies.dev_a).await;
+    assert!(ana.contains("Vence · DEV-21"));
+    assert!(!ana.contains("DEV-22") && !ana.contains("DEV-23"));
+    let beto = home(&cookies, "/?month=2027-01", &cookies.dev_b).await;
+    assert!(beto.contains("Vence · DEV-22"));
+    assert!(!beto.contains("DEV-21"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn upcoming_deadlines_list_open_deliverables_with_the_original_date_struck(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    let moved = insert_deliverable(
+        &pool,
+        "Reprogramado",
+        Some("DEV-31"),
+        Some(seeded.dev_a),
+        "in_progress",
+        (Some("2027-01-14"), Some("2027-01-13"), None),
+    )
+    .await;
+    reschedule(&pool, moved, "2027-01-14", "2027-01-16").await;
+    insert_deliverable(
+        &pool,
+        "Sin cambios",
+        Some("DEV-32"),
+        Some(seeded.dev_b),
+        "todo",
+        (Some("2027-01-20"), None, None),
+    )
+    .await;
+    insert_deliverable(
+        &pool,
+        "Ya entregado",
+        Some("DEV-33"),
+        Some(seeded.dev_a),
+        "delivered",
+        (Some("2027-01-10"), None, Some("2027-01-09")),
+    )
+    .await;
+    for index in 0..5 {
+        insert_deliverable(
+            &pool,
+            &format!("Extra {index}"),
+            None,
+            None,
+            "todo",
+            (Some("2027-03-01"), None, None),
+        )
+        .await;
+    }
+
+    let page = home(&cookies, "/", &cookies.tl).await;
+    assert!(page.contains("<h3>Próximos vencimientos</h3>"));
+    let section =
+        &page[page.find("Próximos vencimientos").unwrap()..page.find("Esta semana").unwrap()];
+    assert!(
+        section.contains("<span class=\"when\">16 ene 2027</span><strong>Reprogramado</strong>")
+    );
+    assert!(section.contains("DEV-31 · Ana Dev · interna 13 ene 2027 <s>14 ene 2027</s>"));
+    assert!(section.contains("DEV-32 · Beto Dev</small>"));
+    assert!(!section.contains("Ya entregado"));
+    assert_eq!(section.matches("<li>").count(), 5);
+    assert_eq!(section.matches("<s>").count(), 1);
+    let first = section.find("Reprogramado").unwrap();
+    let second = section.find("Sin cambios").unwrap();
+    assert!(first < second);
+
+    let own = home(&cookies, "/", &cookies.dev_b).await;
+    let own = &own[own.find("Próximos vencimientos").unwrap()..own.find("Esta semana").unwrap()];
+    assert!(own.contains("DEV-32") && !own.contains("DEV-31"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn tl_stats_count_pending_date_changes_and_deadlines_within_fourteen_days(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    let mut ids = Vec::new();
+    for offset in [3, 40] {
+        let id: i64 = sqlx::query_scalar(
+            "insert into deliverables (title, owner_id, committed_date)
+             values ('Con fecha', $1, current_date + $2::int) returning id",
+        )
+        .bind(seeded.dev_a)
+        .bind(offset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let far = ids[1];
+    sqlx::query(
+        "insert into date_change_requests (deliverable_id, field, old_date, new_date, source)
+         values ($1, 'committed', current_date + 40, current_date + 50, 'jira')",
+    )
+    .bind(far)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let tl = home(&cookies, "/", &cookies.tl).await;
+    assert!(tl.contains(
+        "<a class=\"stat\" href=\"/date-requests\"><b>1</b>cambios de fecha por aprobar</a>"
+    ));
+    assert!(tl.contains("<b>1</b>vencen en 14 días"));
+    let dev = home(&cookies, "/", &cookies.dev_a).await;
+    assert!(!dev.contains("cambios de fecha por aprobar"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn rail_links_follow_the_profile(pool: PgPool) {
+    let (cookies, _) = setup(&pool).await;
+    for cookie in [&cookies.tl, &cookies.manager, &cookies.dev_a] {
+        let page = home(&cookies, "/", cookie).await;
+        assert!(page.contains(">Entregables</a>") && page.contains(">Releases</a>"));
+    }
+    let tl = home(&cookies, "/", &cookies.tl).await;
+    assert!(tl.contains("<h3>Aprobaciones</h3>"));
+    assert!(tl.contains(">Cambios de fecha</a>") && tl.contains(">Jira</a>"));
+    for cookie in [&cookies.manager, &cookies.dev_a] {
+        let page = home(&cookies, "/", cookie).await;
+        assert!(!page.contains("Cambios de fecha</a>"));
+        assert!(!page.contains(">Jira</a>"));
+        assert!(!page.contains("Aprobaciones"));
+    }
+}
