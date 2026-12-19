@@ -1,17 +1,64 @@
+use askama::Template;
+use askama_web::WebTemplate;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 
 #[derive(Debug)]
 pub enum AppError {
+    Unauthenticated,
+    Forbidden,
+    NotFound,
+    Validation(String),
+    Conflict(String),
     Internal(String),
+}
+
+#[derive(Template, WebTemplate)]
+#[template(path = "error.html")]
+struct ErrorPage {
+    nav: Option<crate::auth::Nav>,
+    status: u16,
+    title: &'static str,
+    message: String,
+}
+
+fn page(status: StatusCode, title: &'static str, message: String) -> Response {
+    let body = ErrorPage {
+        nav: None,
+        status: status.as_u16(),
+        title,
+        message,
+    };
+    (status, body).into_response()
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         match self {
+            AppError::Unauthenticated => Redirect::to("/login").into_response(),
+            AppError::Forbidden => page(
+                StatusCode::FORBIDDEN,
+                "Sin permiso",
+                "No tienes permiso para ver esta página.".to_string(),
+            ),
+            AppError::NotFound => page(
+                StatusCode::NOT_FOUND,
+                "No encontrado",
+                "La página o el registro que buscas no existe.".to_string(),
+            ),
+            AppError::Validation(message) => page(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Datos no válidos",
+                message,
+            ),
+            AppError::Conflict(message) => page(StatusCode::CONFLICT, "Conflicto", message),
             AppError::Internal(message) => {
                 tracing::error!(%message, "internal error");
-                (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
+                page(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Error interno",
+                    "Ocurrió un error inesperado. Inténtalo de nuevo.".to_string(),
+                )
             }
         }
     }
@@ -19,6 +66,20 @@ impl IntoResponse for AppError {
 
 impl From<sqlx::Error> for AppError {
     fn from(error: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(database_error) = &error {
+            match database_error.constraint() {
+                Some("users_last_tl") => {
+                    return AppError::Validation("Debe quedar al menos un tl activo".to_string());
+                }
+                Some("users_email_key") => {
+                    return AppError::Validation("Ya existe un usuario con ese correo".to_string());
+                }
+                Some("users_country_code_fkey") => {
+                    return AppError::Validation("El país no es válido".to_string());
+                }
+                _ => {}
+            }
+        }
         AppError::Internal(error.to_string())
     }
 }

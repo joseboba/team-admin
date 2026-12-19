@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
+    <title>{% block title %}Portal de equipo{% endblock %}</title>
+    <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/htmx-2.0.11.min.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/">Portal de equipo</a>
+        {% if let Some(nav) = nav %}
+        <nav aria-label="Principal">
+            <a href="/">Inicio</a>
+            {% if nav.is_tl %}<a href="/admin/users">Usuarios</a>{% endif %}
+            <a href="/account/password">Contraseña</a>
+        </nav>
+        <div class="session">
+            <span>{{ nav.name }} · {{ nav.label }}</span>
+            <form method="post" action="/logout">
+                <button type="submit" class="link">Salir</button>
+            </form>
+        </div>
+        {% endif %}
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

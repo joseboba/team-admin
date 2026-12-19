@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 #[sqlx::test(migrations = "./migrations")]
 async fn health_reports_applied_migrations(pool: PgPool) {
-    let response = common::get(common::test_app(pool), "/health").await;
+    let response = common::get(common::test_app(pool).await, "/health").await;
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -16,6 +16,6 @@ async fn health_reports_applied_migrations(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn health_is_unavailable_without_migrations_table(pool: PgPool) {
-    let response = common::get(common::test_app(pool), "/health").await;
+    let response = common::get(common::test_app(pool).await, "/health").await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

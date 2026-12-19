@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{% if editing %}Editar usuario{% else %}Nuevo usuario{% endif %} · Portal de equipo{% endblock %}
+{% block content %}
+<p><a href="/admin/users">Volver a usuarios</a></p>
+<h1>{% if editing %}Editar usuario{% else %}Nuevo usuario{% endif %}</h1>
+<form method="post" action="{% if editing %}/admin/users/{{ id }}{% else %}/admin/users{% endif %}" class="card form">
+    <label for="name">Nombre</label>
+    <input id="name" name="name" type="text" value="{{ name }}" maxlength="120" required>
+    <label for="email">Correo</label>
+    <input id="email" name="email" type="email" value="{{ email }}" required>
+    {% if !editing %}
+    <label for="role">Perfil</label>
+    <select id="role" name="role">
+        {% for role in roles %}<option value="{{ role.value }}"{% if role.selected %} selected{% endif %}>{{ role.label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <label for="specialty">Especialidad</label>
+    <input id="specialty" name="specialty" type="text" value="{{ specialty }}" maxlength="40">
+    <label for="country_code">País</label>
+    <select id="country_code" name="country_code">
+        {% for country in countries %}<option value="{{ country.code }}"{% if country.selected %} selected{% endif %}>{{ country.name }}</option>{% endfor %}
+    </select>
+    <button type="submit">{% if editing %}Guardar cambios{% else %}Crear usuario{% endif %}</button>
+</form>
+{% if editing %}
+<section class="card form">
+    <h2>Perfil</h2>
+    <form method="post" action="/admin/users/{{ id }}/role" class="inline">
+        <label for="role-change">Perfil</label>
+        <select id="role-change" name="role">
+            {% for role in roles %}<option value="{{ role.value }}"{% if role.selected %} selected{% endif %}>{{ role.label }}</option>{% endfor %}
+        </select>
+        <button type="submit">Cambiar perfil</button>
+    </form>
+    <p class="hint">Cambiar el perfil cierra las sesiones abiertas de la persona.</p>
+</section>
+<section class="card form">
+    <h2>Acceso</h2>
+    <p>Estado actual: {% if active %}activo{% else %}deshabilitado{% endif %}.</p>
+    <form method="post" action="/admin/users/{{ id }}/active" class="inline">
+        {% if active %}
+        <input type="hidden" name="active" value="false">
+        <button type="submit" class="danger">Deshabilitar</button>
+        {% else %}
+        <input type="hidden" name="active" value="true">
+        <button type="submit">Habilitar</button>
+        {% endif %}
+    </form>
+    <form method="post" action="/admin/users/{{ id }}/reset-password" class="inline">
+        <button type="submit" class="danger">Restablecer contraseña</button>
+    </form>
+    <p class="hint">Ambas acciones cierran las sesiones abiertas de la persona.</p>
+</section>
+{% endif %}
+{% endblock %}

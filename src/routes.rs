@@ -1,0 +1,51 @@
+use axum::Router;
+use axum::middleware::from_fn_with_state;
+use axum::routing::{get, post};
+use tower_http::trace::TraceLayer;
+use tower_sessions::cookie::SameSite;
+use tower_sessions::{Expiry, SessionManagerLayer};
+
+use crate::state::AppState;
+use crate::{assets, auth, health, home, security, users};
+
+pub fn build_router(state: AppState) -> Router {
+    let sessions = SessionManagerLayer::new(state.session_store.clone())
+        .with_name("portal_sid")
+        .with_secure(state.config.cookie_secure)
+        .with_http_only(true)
+        .with_same_site(SameSite::Lax)
+        .with_expiry(Expiry::OnInactivity(time::Duration::hours(12)));
+
+    Router::new()
+        .route("/health", get(health::health))
+        .route("/static/{file}", get(assets::asset))
+        .route("/login", get(auth::login_form).post(auth::login_submit))
+        .route("/logout", post(auth::logout))
+        .route("/", get(home::home))
+        .route(
+            "/account/password",
+            get(auth::password_form).post(auth::password_submit),
+        )
+        .route("/admin/users", get(users::list).post(users::create))
+        .route("/admin/users/new", get(users::new_form))
+        .route(
+            "/admin/users/{id}",
+            get(users::edit_form).post(users::update),
+        )
+        .route("/admin/users/{id}/role", post(users::change_role))
+        .route("/admin/users/{id}/active", post(users::set_active))
+        .route(
+            "/admin/users/{id}/reset-password",
+            post(users::reset_password),
+        )
+        .layer(from_fn_with_state(
+            state.clone(),
+            security::same_origin_only,
+        ))
+        .layer(sessions)
+        .layer(security::content_security_policy())
+        .layer(security::frame_options())
+        .layer(security::referrer_policy())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}

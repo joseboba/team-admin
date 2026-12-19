@@ -1,0 +1,20 @@
+use axum::extract::Path;
+use axum::http::StatusCode;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::response::{IntoResponse, Response};
+
+const HTMX: &str = include_str!("../static/htmx-2.0.11.min.js");
+const APP_CSS: &str = include_str!("../static/app.css");
+
+pub async fn asset(Path(file): Path<String>) -> Response {
+    let (content_type, cache, body) = match file.as_str() {
+        "htmx-2.0.11.min.js" => (
+            "text/javascript; charset=utf-8",
+            "public, max-age=31536000, immutable",
+            HTMX,
+        ),
+        "app.css" => ("text/css; charset=utf-8", "public, max-age=300", APP_CSS),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    ([(CONTENT_TYPE, content_type), (CACHE_CONTROL, cache)], body).into_response()
+}

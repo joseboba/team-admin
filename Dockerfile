@@ -3,6 +3,8 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && touch src/lib.rs && cargo build --release && rm -rf src
 COPY migrations migrations
+COPY templates templates
+COPY static static
 COPY src src
 RUN touch src/main.rs src/lib.rs && cargo build --release
 

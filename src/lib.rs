@@ -1,15 +1,19 @@
+pub mod assets;
+pub mod auth;
 pub mod config;
 pub mod error;
+pub mod forms;
 pub mod health;
+pub mod home;
+pub mod routes;
+pub mod security;
 pub mod state;
+pub mod users;
 
 use axum::Router;
-use axum::routing::get;
 
 use crate::state::AppState;
 
 pub fn build_app(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(health::health))
-        .with_state(state)
+    routes::build_router(state)
 }

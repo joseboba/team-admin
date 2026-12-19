@@ -12,15 +12,14 @@ pub struct Health {
 }
 
 pub async fn health(State(state): State<AppState>) -> Result<Json<Health>, StatusCode> {
-    let (db_time, migrations): (String, i64) = sqlx::query_as(
-        "select now()::text, (select count(*) from _sqlx_migrations where success)",
-    )
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|error| {
-        tracing::error!(%error, "health check failed");
-        StatusCode::SERVICE_UNAVAILABLE
-    })?;
+    let (db_time, migrations): (String, i64) =
+        sqlx::query_as("select now()::text, (select count(*) from _sqlx_migrations where success)")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "health check failed");
+                StatusCode::SERVICE_UNAVAILABLE
+            })?;
     Ok(Json(Health {
         db_time,
         migrations,

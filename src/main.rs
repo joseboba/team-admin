@@ -1,12 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use portal_equipo::auth;
 use portal_equipo::build_app;
 use portal_equipo::config::Config;
 use portal_equipo::state::AppState;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::signal;
+use tower_sessions_sqlx_store::PostgresStore;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -43,10 +45,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     sqlx::migrate!("./migrations").run(&pool).await?;
 
+    let session_store = PostgresStore::new(pool.clone());
+    session_store.migrate().await?;
+
+    auth::bootstrap_tl(&pool, &config)
+        .await
+        .map_err(|error| format!("bootstrap failed: {error:?}"))?;
+    auth::decoy_hash();
+
     let port = config.port;
     let state = AppState {
         pool,
         config: Arc::new(config),
+        session_store,
     };
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!(port, "listening");
