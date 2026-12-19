@@ -1,5 +1,5 @@
 <div class="table-wrap">
-    <table class="table">
+    <table class="table stack">
         <thead>
             <tr>
                 <th scope="col">Persona</th>
@@ -13,12 +13,12 @@
         <tbody>
             {% for row in balances %}
             <tr>
-                <td class="primary">{{ row.person }}</td>
-                <td>{{ row.type_name }}</td>
-                <td class="num">{{ row.quota }}</td>
-                <td class="num">{{ row.used }}</td>
-                <td class="num">{{ row.pending }}</td>
-                <td class="num">{{ row.left }}</td>
+                <td class="primary" data-label="Persona">{{ row.person }}</td>
+                <td data-label="Tipo">{{ row.type_name }}</td>
+                <td class="num" data-label="Cupo">{{ row.quota }}</td>
+                <td class="num" data-label="Usado">{{ row.used }}</td>
+                <td class="num" data-label="Pendiente">{{ row.pending }}</td>
+                <td class="num" data-label="Saldo">{{ row.left }}</td>
             </tr>
             {% endfor %}
         </tbody>

@@ -13,7 +13,7 @@
     </div>
     {% else %}
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Persona</th>
@@ -26,10 +26,10 @@
             <tbody>
                 {% for row in rows %}
                 <tr>
-                    <td class="primary">{{ row.person }}</td>
-                    <td><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.type_name }}</span></td>
-                    <td>{{ row.period }}</td>
-                    <td class="num">{{ row.amount }}</td>
+                    <td class="primary" data-label="Persona">{{ row.person }}</td>
+                    <td data-label="Tipo"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.type_name }}</span></td>
+                    <td data-label="Periodo">{{ row.period }}</td>
+                    <td class="num" data-label="Cupo">{{ row.amount }}</td>
                     <td class="acts">
                         <a class="icon" href="/admin/quotas/{{ row.user_id }}/{{ row.type_id }}/{{ row.period_start }}/edit" data-dialog aria-label="Editar cupo de {{ row.person }}">{% include "icons/edit.html" %}</a>
                         <a class="icon is-danger" href="/admin/quotas/{{ row.user_id }}/{{ row.type_id }}/{{ row.period_start }}/delete" data-dialog aria-label="Eliminar cupo de {{ row.person }}">{% include "icons/delete.html" %}</a>

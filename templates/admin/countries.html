@@ -7,7 +7,7 @@
 </div>
 <section id="zone">
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Código</th>
@@ -19,9 +19,9 @@
             <tbody>
                 {% for row in rows %}
                 <tr>
-                    <td class="primary">{{ row.code }}</td>
-                    <td>{{ row.name }}</td>
-                    <td class="num">{{ row.users }}</td>
+                    <td class="primary" data-label="Código">{{ row.code }}</td>
+                    <td data-label="Nombre">{{ row.name }}</td>
+                    <td class="num" data-label="Usuarios activos">{{ row.users }}</td>
                     <td class="acts">
                         <a class="icon" href="/admin/countries/{{ row.code }}/edit" data-dialog aria-label="Editar {{ row.name }}">{% include "icons/edit.html" %}</a>
                         <a class="icon is-danger" href="/admin/countries/{{ row.code }}/delete" data-dialog aria-label="Eliminar {{ row.name }}">{% include "icons/delete.html" %}</a>

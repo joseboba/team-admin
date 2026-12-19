@@ -7,7 +7,7 @@
 </div>
 <section id="zone">
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Nombre</th>
@@ -21,11 +21,11 @@
             <tbody>
                 {% for row in rows %}
                 <tr{% if !row.active %} class="is-inactive"{% endif %}>
-                    <td class="primary">{{ row.name }}<span class="sub">{{ row.email }}</span></td>
-                    <td>{{ row.role_label }}</td>
-                    <td>{{ row.specialty }}</td>
-                    <td>{{ row.country_code }}</td>
-                    <td>{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Inactivo</span>{% endif %}</td>
+                    <td class="primary" data-label="Nombre">{{ row.name }}<span class="sub">{{ row.email }}</span></td>
+                    <td data-label="Perfil">{{ row.role_label }}</td>
+                    <td data-label="Especialidad">{{ row.specialty }}</td>
+                    <td data-label="País">{{ row.country_code }}</td>
+                    <td data-label="Estado">{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Inactivo</span>{% endif %}</td>
                     <td class="acts">
                         <a class="icon" href="/admin/users/{{ row.id }}" data-dialog aria-label="Editar a {{ row.name }}">{% include "icons/edit.html" %}</a>
                         {% if row.active %}

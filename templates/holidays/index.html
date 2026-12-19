@@ -17,7 +17,7 @@
     </div>
     {% else %}
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">País</th>
@@ -29,11 +29,11 @@
             <tbody>
                 {% for entry in entries %}
                 <tr>
-                    <td><span class="chip is-neutral">{{ entry.country_code }}</span></td>
-                    <td>{{ entry.label }}</td>
-                    <td class="primary">{{ entry.name }}</td>
+                    <td data-label="País"><span class="chip is-neutral">{{ entry.country_code }}</span></td>
+                    <td data-label="Día">{{ entry.label }}</td>
+                    <td class="primary" data-label="Nombre">{{ entry.name }}</td>
                     {% if is_tl %}
-                    <td>
+                    <td data-label="Acciones">
                         <div class="row-actions">
                             <form method="post" action="/admin/holidays/delete">
                                 <input type="hidden" name="country_code" value="{{ entry.country_code }}">
@@ -53,7 +53,7 @@
 <section class="section">
     <h2>Revisión del mes</h2>
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">País</th>
@@ -64,10 +64,10 @@
             <tbody>
                 {% for review in reviews %}
                 <tr>
-                    <td class="primary">{{ review.code }} · {{ review.name }}</td>
-                    <td>{% if review.reviewed %}<span class="chip is-green">Revisado por {{ review.reviewed_by }}</span>{% else %}<span class="chip is-amber">Sin revisar</span>{% endif %}</td>
+                    <td class="primary" data-label="País">{{ review.code }} · {{ review.name }}</td>
+                    <td data-label="Estado">{% if review.reviewed %}<span class="chip is-green">Revisado por {{ review.reviewed_by }}</span>{% else %}<span class="chip is-amber">Sin revisar</span>{% endif %}</td>
                     {% if is_tl %}
-                    <td>
+                    <td data-label="Acciones">
                         <div class="row-actions">
                             <form method="post" action="/admin/holidays/review">
                                 <input type="hidden" name="country_code" value="{{ review.code }}">

@@ -13,7 +13,7 @@
     </div>
     {% else %}
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Release</th>
@@ -27,11 +27,11 @@
             <tbody>
                 {% for row in rows %}
                 <tr>
-                    <td class="primary"><a href="/releases/{{ row.id }}">{{ row.name }}</a></td>
-                    <td>{% if let Some(target) = row.target %}{{ target }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
-                    <td>{% if let Some(released) = row.released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}</td>
-                    <td class="num">{{ row.total }}</td>
-                    <td class="num">{{ row.open }}</td>
+                    <td class="primary" data-label="Release"><a href="/releases/{{ row.id }}">{{ row.name }}</a></td>
+                    <td data-label="Objetivo">{% if let Some(target) = row.target %}{{ target }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
+                    <td data-label="Estado">{% if let Some(released) = row.released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}</td>
+                    <td class="num" data-label="Entregables">{{ row.total }}</td>
+                    <td class="num" data-label="Abiertos">{{ row.open }}</td>
                     {% if is_tl %}
                     <td class="acts">
                         <a class="icon" href="/releases/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.name }}">{% include "icons/edit.html" %}</a>

@@ -41,7 +41,7 @@
 <section class="section">
     <h2>Solicitudes pendientes</h2>
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Fecha</th>
@@ -53,10 +53,10 @@
             <tbody>
                 {% for request in requests %}
                 <tr>
-                    <td class="primary">{{ request.field_label }}</td>
-                    <td class="nowrap">{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
-                    <td>{% if let Some(name) = request.requester %}{{ name }}{% endif %}</td>
-                    <td>{{ request.note }}</td>
+                    <td class="primary" data-label="Fecha">{{ request.field_label }}</td>
+                    <td class="nowrap" data-label="Cambio">{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
+                    <td data-label="Origen">{% if let Some(name) = request.requester %}{{ name }}{% endif %}</td>
+                    <td data-label="Motivo">{{ request.note }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -73,7 +73,7 @@
     </div>
     {% else %}
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Registro</th>
@@ -86,11 +86,11 @@
             <tbody>
                 {% for row in history %}
                 <tr>
-                    <td>{{ row.when }}</td>
-                    <td class="primary">{{ row.field_label }}</td>
-                    <td class="nowrap">{% if let Some(old) = row.old %}<s>{{ old }}</s> {% endif %}{{ row.new }}</td>
-                    <td>{{ row.category }}{% if let Some(note) = row.note %} · {{ note }}{% endif %}</td>
-                    <td>{{ row.author }}</td>
+                    <td data-label="Registro">{{ row.when }}</td>
+                    <td class="primary" data-label="Fecha">{{ row.field_label }}</td>
+                    <td class="nowrap" data-label="Cambio">{% if let Some(old) = row.old %}<s>{{ old }}</s> {% endif %}{{ row.new }}</td>
+                    <td data-label="Motivo">{{ row.category }}{% if let Some(note) = row.note %} · {{ note }}{% endif %}</td>
+                    <td data-label="Por">{{ row.author }}</td>
                 </tr>
                 {% endfor %}
             </tbody>

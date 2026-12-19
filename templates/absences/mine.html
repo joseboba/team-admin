@@ -19,7 +19,7 @@
         </div>
         {% else %}
         <div class="table-wrap">
-            <table class="table">
+            <table class="table stack">
                 <thead>
                     <tr>
                         <th scope="col">Tipo</th>
@@ -32,10 +32,10 @@
                 <tbody>
                     {% for row in rows %}
                     <tr>
-                        <td class="primary"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.type_name }}</span></td>
-                        <td>{{ row.period }}</td>
-                        <td><span class="chip {{ row.tone }}">{{ row.status_label }}</span></td>
-                        <td>{{ row.note }}</td>
+                        <td class="primary" data-label="Tipo"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.type_name }}</span></td>
+                        <td data-label="Fechas">{{ row.period }}</td>
+                        <td data-label="Estado"><span class="chip {{ row.tone }}">{{ row.status_label }}</span></td>
+                        <td data-label="Nota">{{ row.note }}</td>
                         <td class="acts">
                             {% if row.can_edit %}<a class="icon" href="/absences/{{ row.id }}/edit" data-dialog aria-label="Editar ausencia de {{ row.type_name }}">{% include "icons/edit.html" %}</a>{% endif %}
                             {% if let Some(label) = row.delete_label %}<a class="icon is-danger" href="/absences/{{ row.id }}/delete" data-dialog aria-label="{{ label }}: {{ row.type_name }}">{% if *label == "Eliminar" %}{% include "icons/delete.html" %}{% else %}{% include "icons/block.html" %}{% endif %}</a>{% endif %}

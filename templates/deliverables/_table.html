@@ -6,7 +6,7 @@
 </div>
 {% else %}
 <div class="table-wrap">
-    <table class="table">
+    <table class="table stack">
         <thead>
             <tr>
                 <th scope="col">Entregable</th>
@@ -21,12 +21,12 @@
         <tbody>
             {% for row in rows %}
             <tr>
-                <td class="primary"><a href="/deliverables/{{ row.id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
-                <td><span class="chip {{ row.status_tone }}">{{ row.status_label }}</span></td>
-                <td>{% if let Some(owner) = row.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
-                <td>{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
-                <td class="nowrap">{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
-                <td class="nowrap">{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
+                <td class="primary" data-label="Entregable"><a href="/deliverables/{{ row.id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
+                <td data-label="Estado"><span class="chip {{ row.status_tone }}">{{ row.status_label }}</span></td>
+                <td data-label="Responsable">{% if let Some(owner) = row.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
+                <td data-label="Release">{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
+                <td class="nowrap" data-label="Comprometida">{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
+                <td class="nowrap" data-label="Interna">{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
                 <td class="acts">
                     {% if row.can_edit %}<a class="icon" href="/deliverables/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.title }}">{% include "icons/edit.html" %}</a>{% endif %}
                     {% if row.can_cancel %}<a class="icon is-danger" href="/deliverables/{{ row.id }}/delete" data-dialog aria-label="Cancelar {{ row.title }}">{% include "icons/block.html" %}</a>{% endif %}

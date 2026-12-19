@@ -10,7 +10,7 @@
 </div>
 {% else %}
 <div class="table-wrap">
-    <table class="table">
+    <table class="table stack">
         <thead>
             <tr>
                 <th scope="col">Entregable</th>
@@ -23,10 +23,10 @@
         <tbody>
             {% for row in rows %}
             <tr>
-                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}<span class="sub">{{ row.field_label }} · {% if let Some(name) = row.requester %}{{ name }}{% endif %} · {{ row.created }}</span></td>
-                <td class="nowrap">{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
-                <td>{{ row.note }}</td>
-                <td><span class="chip is-amber">Pendiente</span></td>
+                <td class="primary" data-label="Entregable"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}<span class="sub">{{ row.field_label }} · {% if let Some(name) = row.requester %}{{ name }}{% endif %} · {{ row.created }}</span></td>
+                <td class="nowrap" data-label="Cambio">{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
+                <td data-label="Motivo">{{ row.note }}</td>
+                <td data-label="Estado"><span class="chip is-amber">Pendiente</span></td>
                 <td class="acts">
                     <a class="icon" href="/date-requests/{{ row.id }}/approve" data-dialog aria-label="Aprobar cambio de {{ row.title }}">{% include "icons/check.html" %}</a>
                     <a class="icon is-danger" href="/date-requests/{{ row.id }}/dismiss" data-dialog aria-label="Descartar cambio de {{ row.title }}">{% include "icons/close.html" %}</a>

@@ -7,7 +7,7 @@
 </div>
 <section id="zone">
     <div class="table-wrap">
-        <table class="table">
+        <table class="table stack">
             <thead>
                 <tr>
                     <th scope="col">Nombre</th>
@@ -20,10 +20,10 @@
             <tbody>
                 {% for row in rows %}
                 <tr{% if !row.active %} class="is-inactive"{% endif %}>
-                    <td class="primary"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.name }}</span></td>
-                    <td>{{ row.measure_label }}</td>
-                    <td>{{ row.period_label }}</td>
-                    <td>{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Inactivo</span>{% endif %}</td>
+                    <td class="primary" data-label="Nombre"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.name }}</span></td>
+                    <td data-label="Se mide en">{{ row.measure_label }}</td>
+                    <td data-label="Cupo">{{ row.period_label }}</td>
+                    <td data-label="Estado">{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Inactivo</span>{% endif %}</td>
                     <td class="acts">
                         <a class="icon" href="/admin/absence-types/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.name }}">{% include "icons/edit.html" %}</a>
                         <a class="icon is-danger" href="/admin/absence-types/{{ row.id }}/delete" data-dialog aria-label="Eliminar {{ row.name }}">{% include "icons/delete.html" %}</a>
