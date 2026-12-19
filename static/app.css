@@ -693,15 +693,15 @@ dialog[open]::backdrop { background: rgba(5, 9, 18, 0.62); }
 }
 
 @media (max-width: 53.9375rem) {
-    .table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .table.stack, .table.stack tbody, .table.stack tr { display: block; }
-    .table.stack tbody tr { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
-    .table.stack tbody tr:last-child { border-bottom: 0; }
-    .table.stack td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.25rem 0; border: 0; text-align: right; white-space: normal; }
-    .table.stack td::before { content: attr(data-label); flex: none; text-align: left; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
-    .table.stack td.primary { display: block; padding-bottom: 0.375rem; text-align: left; font-weight: 700; }
-    .table.stack td.primary::before, .table.stack td.acts::before { content: none; }
-    .table.stack td.acts { width: auto; justify-content: flex-end; padding-top: 0.5rem; }
+    .table.stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .table.stacked, .table.stacked tbody, .table.stacked tr { display: block; }
+    .table.stacked tbody tr { padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+    .table.stacked tbody tr:last-child { border-bottom: 0; }
+    .table.stacked td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.25rem 0; border: 0; text-align: right; white-space: normal; }
+    .table.stacked td::before { content: attr(data-label); flex: none; text-align: left; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); }
+    .table.stacked td.primary { display: block; padding-bottom: 0.375rem; text-align: left; font-weight: 700; }
+    .table.stacked td.primary::before, .table.stacked td.acts::before { content: none; }
+    .table.stacked td.acts { width: auto; justify-content: flex-end; padding-top: 0.5rem; }
     .table tbody th[scope="row"] { width: auto; }
 }
 

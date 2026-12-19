@@ -24,7 +24,7 @@ async fn list_tables_label_every_cell_for_the_stacked_layout(pool: PgPool) {
         "/releases",
     ] {
         let page = body_text(get_as(app.clone(), path, &tl).await).await;
-        assert!(page.contains("<table class=\"table stack\">"), "{path}");
+        assert!(page.contains("<table class=\"table stacked\">"), "{path}");
         let unlabeled = page
             .split("<td")
             .skip(1)
