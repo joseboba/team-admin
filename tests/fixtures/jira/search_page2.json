@@ -1,0 +1,29 @@
+{
+    "issues": [
+        {
+            "key": "DEV-4",
+            "fields": {
+                "summary": "Notificaciones",
+                "status": {"name": "Por hacer", "statusCategory": {"key": "new"}},
+                "assignee": null,
+                "duedate": "2027-02-10",
+                "fixVersions": [],
+                "parent": {"key": "DEV-100"},
+                "resolutiondate": null
+            }
+        },
+        {
+            "key": "DEV-5",
+            "fields": {
+                "summary": "Idea descartada",
+                "status": {"name": "Descartado", "statusCategory": {"key": "done"}},
+                "assignee": null,
+                "duedate": null,
+                "fixVersions": [],
+                "parent": null,
+                "resolutiondate": "2027-01-03T09:00:00.000-0600"
+            }
+        }
+    ],
+    "isLast": true
+}

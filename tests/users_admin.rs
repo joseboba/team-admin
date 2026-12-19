@@ -314,3 +314,63 @@ async fn the_only_tl_cannot_be_disabled_or_demoted(pool: PgPool) {
     assert_eq!(location(&after).as_deref(), Some("/login"));
     assert_eq!(user_id(&pool, "tl@test.local").await, seeded.tl);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn jira_account_is_saved_and_unique(pool: PgPool) {
+    let seeded = common::seed_users(&pool).await;
+    let app = common::test_app(pool.clone()).await;
+    let tl = login(app.clone(), "tl@test.local", PASSWORD).await;
+    let form = |email: &'static str, account: &'static str| {
+        [
+            ("name", "Ana Dev"),
+            ("email", email),
+            ("specialty", ""),
+            ("country_code", "GT"),
+            ("jira_account_id", account),
+        ]
+    };
+
+    let saved = post_form(
+        app.clone(),
+        &format!("/admin/users/{}", seeded.dev_a),
+        &form("dev.a@test.local", " 5b10ac8d82e05b22cc7d4ef5 "),
+        Some(&tl),
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    let stored: Option<String> =
+        sqlx::query_scalar("select jira_account_id from users where id = $1")
+            .bind(seeded.dev_a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored.as_deref(), Some("5b10ac8d82e05b22cc7d4ef5"));
+    let page =
+        body_text(get_as(app.clone(), &format!("/admin/users/{}", seeded.dev_a), &tl).await).await;
+    assert!(page.contains("value=\"5b10ac8d82e05b22cc7d4ef5\""));
+
+    let duplicate = post_form(
+        app.clone(),
+        &format!("/admin/users/{}", seeded.dev_b),
+        &form("dev.b@test.local", "5b10ac8d82e05b22cc7d4ef5"),
+        Some(&tl),
+    )
+    .await;
+    assert_eq!(duplicate.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let cleared = post_form(
+        app,
+        &format!("/admin/users/{}", seeded.dev_a),
+        &form("dev.a@test.local", ""),
+        Some(&tl),
+    )
+    .await;
+    assert_eq!(cleared.status(), StatusCode::SEE_OTHER);
+    let none: Option<String> =
+        sqlx::query_scalar("select jira_account_id from users where id = $1")
+            .bind(seeded.dev_a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(none, None);
+}

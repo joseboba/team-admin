@@ -34,6 +34,11 @@
             </select>
         </div>
     </div>
+    <div class="field">
+        <label for="jira_account_id">Cuenta de Jira</label>
+        <input id="jira_account_id" name="jira_account_id" type="text" value="{{ jira_account_id }}" maxlength="128">
+        <p class="hint">Identificador de cuenta de Jira de la persona. Sirve para asignarle sus tareas al sincronizar.</p>
+    </div>
     <div class="actions"><button type="submit" class="btn">{% if editing %}Guardar cambios{% else %}Crear usuario{% endif %}</button></div>
 </form>
 {% if editing %}

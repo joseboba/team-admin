@@ -49,6 +49,7 @@ pub struct UserFormPage {
     name: String,
     email: String,
     specialty: String,
+    jira_account_id: String,
     active: bool,
     roles: Vec<RoleOption>,
     countries: Vec<CountryOption>,
@@ -70,6 +71,8 @@ pub struct CreateForm {
     role: String,
     specialty: String,
     country_code: String,
+    #[serde(default)]
+    jira_account_id: String,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +81,8 @@ pub struct UpdateForm {
     email: String,
     specialty: String,
     country_code: String,
+    #[serde(default)]
+    jira_account_id: String,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +123,15 @@ async fn country_options(pool: &PgPool, selected: &str) -> Result<Vec<CountryOpt
 
 fn parse_role(value: &str) -> Result<Role, AppError> {
     Role::parse(value).ok_or_else(|| AppError::Validation("El perfil no es válido".to_string()))
+}
+
+fn jira_account_id(value: &str) -> Result<Option<String>, AppError> {
+    match forms::opt_text(value) {
+        Some(text) if text.chars().count() > 128 => Err(AppError::Validation(
+            "La cuenta de Jira admite hasta 128 caracteres".to_string(),
+        )),
+        other => Ok(other),
+    }
 }
 
 fn specialty(value: &str) -> Result<Option<String>, AppError> {
@@ -170,6 +184,7 @@ pub async fn new_form(
         name: String::new(),
         email: String::new(),
         specialty: String::new(),
+        jira_account_id: String::new(),
         active: true,
         roles: role_options(Role::Dev),
         countries: country_options(&state.pool, "GT").await?,
@@ -186,11 +201,12 @@ pub async fn create(
     let role = parse_role(&form.role)?;
     let specialty = specialty(&form.specialty)?;
     let country_code = forms::country_code(&form.country_code)?;
+    let jira_account_id = jira_account_id(&form.jira_account_id)?;
     let password = auth::temp_password();
     let password_hash = auth::hash_password(password.clone()).await?;
     sqlx::query(
-        "insert into users (name, email, password_hash, role, specialty, country_code)
-         values ($1, $2, $3, $4, $5, $6)",
+        "insert into users (name, email, password_hash, role, specialty, country_code, jira_account_id)
+         values ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(&name)
     .bind(&email)
@@ -198,6 +214,7 @@ pub async fn create(
     .bind(role.as_str())
     .bind(specialty)
     .bind(country_code)
+    .bind(jira_account_id)
     .execute(&state.pool)
     .await?;
     Ok(TempPasswordPage {
@@ -213,14 +230,16 @@ pub async fn edit_form(
     Auth(user, _): Auth<TlOnly>,
     Path(id): Path<i64>,
 ) -> Result<UserFormPage, AppError> {
-    let row: Option<(String, String, String, String, String, bool)> = sqlx::query_as(
-        "select name, email, role, coalesce(specialty, ''), country_code, active
+    let row: Option<(String, String, String, String, String, String, bool)> = sqlx::query_as(
+        "select name, email, role, coalesce(specialty, ''), country_code,
+            coalesce(jira_account_id, ''), active
          from users where id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)
     .await?;
-    let (name, email, role, specialty, country_code, active) = row.ok_or(AppError::NotFound)?;
+    let (name, email, role, specialty, country_code, jira_account_id, active) =
+        row.ok_or(AppError::NotFound)?;
     let role = parse_role(&role)?;
     Ok(UserFormPage {
         nav: user.nav(),
@@ -229,6 +248,7 @@ pub async fn edit_form(
         name,
         email,
         specialty,
+        jira_account_id,
         active,
         roles: role_options(role),
         countries: country_options(&state.pool, &country_code).await?,
@@ -245,14 +265,18 @@ pub async fn update(
     let email = forms::email(&form.email)?;
     let specialty = specialty(&form.specialty)?;
     let country_code = forms::country_code(&form.country_code)?;
+    let jira_account_id = jira_account_id(&form.jira_account_id)?;
     let result = sqlx::query(
-        "update users set name = $2, email = $3, specialty = $4, country_code = $5 where id = $1",
+        "update users
+         set name = $2, email = $3, specialty = $4, country_code = $5, jira_account_id = $6
+         where id = $1",
     )
     .bind(id)
     .bind(name)
     .bind(email)
     .bind(specialty)
     .bind(country_code)
+    .bind(jira_account_id)
     .execute(&state.pool)
     .await?;
     expect_updated(result.rows_affected())?;

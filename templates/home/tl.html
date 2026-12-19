@@ -4,5 +4,8 @@
 {% if let Some(month) = unreviewed_month %}
 <div class="notice"><a href="/holidays?month={{ month }}">Marca los festivos de este mes</a></div>
 {% endif %}
+{% if let Some(status) = jira_status %}
+{% include "jira/_status.html" %}
+{% endif %}
 {% include "home/_planner.html" %}
 {% endblock %}

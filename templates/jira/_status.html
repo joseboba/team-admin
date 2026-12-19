@@ -1,0 +1,7 @@
+{% if status.running %}
+<p class="hint" id="jira-status" hx-get="/jira/status" hx-trigger="load delay:3s" hx-swap="outerHTML">Sincronizando con Jira…</p>
+{% else if let Some(last) = status.last %}
+<p class="hint" id="jira-status">Última sincronización: {% if last.finished %}{% if last.error.is_some() %}<span class="chip is-red">Con error</span>{% else %}<span class="chip is-green">Correcta</span>{% endif %}{% else %}<span class="chip is-amber">En curso</span>{% endif %} {{ last.when }} · {{ last.read }} leídas · {{ last.changed }} con cambios{% if let Some(error) = last.error %} · {{ error }}{% endif %}</p>
+{% else %}
+<p class="hint" id="jira-status">Aún no se ha sincronizado con Jira.</p>
+{% endif %}

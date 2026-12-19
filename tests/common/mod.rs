@@ -9,8 +9,10 @@ use axum::http::{Method, Request, Response};
 use portal_equipo::auth::{Role, hash_password};
 use portal_equipo::build_app;
 use portal_equipo::config::Config;
+use portal_equipo::jira::client::JiraClient;
 use portal_equipo::state::AppState;
 use sqlx::PgPool;
+use tokio::sync::Mutex;
 use tower::ServiceExt;
 use tower_sessions_sqlx_store::PostgresStore;
 
@@ -31,17 +33,25 @@ pub fn test_config() -> Config {
         timezone: "America/Guatemala".to_string(),
         cookie_secure: false,
         bootstrap_tl: None,
+        jira: None,
+        jira_sync_interval_minutes: 30,
     }
 }
 
-pub async fn test_state(pool: PgPool) -> AppState {
+pub async fn test_state_with(pool: PgPool, jira: Option<JiraClient>) -> AppState {
     let session_store = PostgresStore::new(pool.clone());
     session_store.migrate().await.unwrap();
     AppState {
         pool,
         config: Arc::new(test_config()),
         session_store,
+        jira,
+        sync_lock: Arc::new(Mutex::new(())),
     }
+}
+
+pub async fn test_state(pool: PgPool) -> AppState {
+    test_state_with(pool, None).await
 }
 
 pub async fn test_app(pool: PgPool) -> Router {

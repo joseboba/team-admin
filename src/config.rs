@@ -8,6 +8,15 @@ pub struct Config {
     pub timezone: String,
     pub cookie_secure: bool,
     pub bootstrap_tl: Option<BootstrapTl>,
+    pub jira: Option<JiraSettings>,
+    pub jira_sync_interval_minutes: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct JiraSettings {
+    pub base_url: String,
+    pub email: String,
+    pub api_token: String,
 }
 
 #[derive(Debug, Clone)]
@@ -40,6 +49,8 @@ impl Config {
             timezone: required("APP_TIMEZONE")?,
             cookie_secure,
             bootstrap_tl: bootstrap_from_env()?,
+            jira: jira_from_env()?,
+            jira_sync_interval_minutes: sync_interval_from_env()?,
         })
     }
 }
@@ -79,4 +90,33 @@ fn optional(name: &str) -> Option<String> {
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+fn jira_from_env() -> Result<Option<JiraSettings>, String> {
+    match (
+        optional("JIRA_BASE_URL"),
+        optional("JIRA_EMAIL"),
+        optional("JIRA_API_TOKEN"),
+    ) {
+        (None, None, None) => Ok(None),
+        (Some(base_url), Some(email), Some(api_token)) => Ok(Some(JiraSettings {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            email,
+            api_token,
+        })),
+        _ => Err("JIRA_BASE_URL, JIRA_EMAIL and JIRA_API_TOKEN must be set together".to_string()),
+    }
+}
+
+fn sync_interval_from_env() -> Result<u64, String> {
+    match optional("JIRA_SYNC_INTERVAL_MINUTES") {
+        None => Ok(30),
+        Some(value) => value
+            .parse::<u64>()
+            .ok()
+            .filter(|minutes| *minutes > 0)
+            .ok_or_else(|| {
+                format!("JIRA_SYNC_INTERVAL_MINUTES must be a positive number: {value}")
+            }),
+    }
 }

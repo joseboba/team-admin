@@ -9,6 +9,7 @@ pub mod forms;
 pub mod health;
 pub mod holidays;
 pub mod home;
+pub mod jira;
 pub mod releases;
 pub mod routes;
 pub mod security;

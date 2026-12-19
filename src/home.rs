@@ -11,6 +11,7 @@ use crate::auth::{AnyRole, Auth, CurrentUser, Nav, Role};
 use crate::calendar::{self, Day, Mark, Month};
 use crate::error::AppError;
 use crate::holidays;
+use crate::jira::{self, SyncStatus, Trigger};
 use crate::state::AppState;
 
 pub struct Stat {
@@ -32,6 +33,7 @@ struct TlHome {
     nav: Option<Nav>,
     planner: Planner,
     unreviewed_month: Option<String>,
+    jira_status: Option<SyncStatus>,
 }
 
 #[derive(Template, WebTemplate)]
@@ -224,10 +226,21 @@ pub async fn home(
                     Some(&review_href),
                 ),
             ];
+            let jira_status = if state.jira.is_some() {
+                if jira::sync_ready(&state).await?
+                    && jira::sync_is_stale(pool, state.config.jira_sync_interval_minutes).await?
+                {
+                    jira::spawn_sync(state.clone(), Trigger::Login);
+                }
+                Some(jira::sync_status(&state).await?)
+            } else {
+                None
+            };
             TlHome {
                 nav,
                 planner,
                 unreviewed_month,
+                jira_status,
             }
             .into_response()
         }
