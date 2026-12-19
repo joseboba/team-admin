@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Cambios de fecha · Portal de equipo{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Cambios de fecha por aprobar</h1><p>Propuestas del equipo y fechas de vencimiento que cambiaron en Jira.</p></div></div>
+<div class="page-head"><div><h1>Cambios de fecha por aprobar</h1><p>Propuestas del equipo para mover una fecha.</p></div></div>
 <div id="zone">
 {% if rows.is_empty() %}
 <div class="empty">
@@ -23,7 +23,7 @@
         <tbody>
             {% for row in rows %}
             <tr>
-                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}<span class="sub">{{ row.field_label }} · {% if row.from_jira %}Jira{% else %}{% if let Some(name) = row.requester %}{{ name }}{% endif %}{% endif %} · {{ row.created }}</span></td>
+                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}<span class="sub">{{ row.field_label }} · {% if let Some(name) = row.requester %}{{ name }}{% endif %} · {{ row.created }}</span></td>
                 <td class="nowrap">{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
                 <td>{{ row.note }}</td>
                 <td><span class="chip is-amber">Pendiente</span></td>

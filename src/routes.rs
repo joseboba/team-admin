@@ -7,8 +7,8 @@ use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::state::AppState;
 use crate::{
-    absence_types, absences, assets, auth, countries, deliverables, health, holidays, home, jira,
-    quotas, releases, security, users,
+    absence_types, absences, assets, auth, countries, deliverables, health, holidays, home, quotas,
+    releases, security, users,
 };
 
 pub fn build_router(state: AppState) -> Router {
@@ -153,11 +153,6 @@ pub fn build_router(state: AppState) -> Router {
             "/releases/{id}/delete",
             get(releases::delete_confirm).post(releases::delete),
         )
-        .route("/jira", get(jira::index))
-        .route("/jira/config", post(jira::save_config))
-        .route("/jira/test", post(jira::test_connection))
-        .route("/jira/sync", post(jira::start_sync))
-        .route("/jira/status", get(jira::status))
         .layer(from_fn_with_state(
             state.clone(),
             security::same_origin_only,

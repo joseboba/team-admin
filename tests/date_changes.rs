@@ -571,12 +571,12 @@ async fn dismissing_a_request_leaves_the_dates_alone(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn status_rules_follow_ownership_and_jira(pool: PgPool) {
+async fn status_rules_follow_ownership(pool: PgPool) {
     let session = setup(&pool).await;
     let own = insert_deliverable(&pool, "Propio", Some(session.seeded.dev_a), None, None).await;
     let other = insert_deliverable(&pool, "Ajeno", Some(session.seeded.dev_b), None, None).await;
     let linked: i64 = sqlx::query_scalar(
-        "insert into deliverables (title, jira_key, owner_id) values ('Jira', 'DEV-1', $1) returning id",
+        "insert into deliverables (title, jira_key, owner_id) values ('Con historia', 'DEV-1', $1) returning id",
     )
     .bind(session.seeded.dev_a)
     .fetch_one(&pool)
@@ -611,8 +611,8 @@ async fn status_rules_follow_ownership_and_jira(pool: PgPool) {
     for (path, cookie, status, expected) in [
         (own, &session.dev_a, "cancelled", StatusCode::FORBIDDEN),
         (other, &session.dev_a, "in_progress", StatusCode::FORBIDDEN),
-        (linked, &session.dev_a, "in_progress", StatusCode::CONFLICT),
-        (linked, &session.tl, "in_progress", StatusCode::CONFLICT),
+        (linked, &session.dev_a, "in_progress", StatusCode::SEE_OTHER),
+        (linked, &session.tl, "in_review", StatusCode::SEE_OTHER),
         (own, &session.tl, "cancelled", StatusCode::SEE_OTHER),
     ] {
         let response = post_form(
@@ -660,7 +660,7 @@ async fn list_filters_and_returns_only_the_table_for_htmx(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn releases_group_deliverables_and_lock_jira_versions(pool: PgPool) {
+async fn releases_group_deliverables(pool: PgPool) {
     let session = setup(&pool).await;
     let created = post_form(
         session.app.clone(),
@@ -681,12 +681,6 @@ async fn releases_group_deliverables_and_lock_jira_versions(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let jira_release: i64 = sqlx::query_scalar(
-        "insert into releases (name, jira_version_id) values ('De Jira', '10001') returning id",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
 
     let detail = body_text(
         get_as(
@@ -700,7 +694,7 @@ async fn releases_group_deliverables_and_lock_jira_versions(pool: PgPool) {
     assert!(detail.contains("En release"));
     assert!(detail.contains("PAP-7"));
     let list = body_text(get_as(session.app.clone(), "/releases", &session.manager).await).await;
-    assert!(list.contains("Release 1.0") && list.contains("De Jira"));
+    assert!(list.contains("Release 1.0"));
 
     let edit = post_form(
         session.app.clone(),
@@ -714,12 +708,4 @@ async fn releases_group_deliverables_and_lock_jira_versions(pool: PgPool) {
     )
     .await;
     assert_eq!(edit.status(), StatusCode::SEE_OTHER);
-    let locked = post_form(
-        session.app.clone(),
-        &format!("/releases/{jira_release}"),
-        &[("name", "Otro"), ("target_date", ""), ("released_at", "")],
-        Some(&session.tl),
-    )
-    .await;
-    assert_eq!(locked.status(), StatusCode::CONFLICT);
 }

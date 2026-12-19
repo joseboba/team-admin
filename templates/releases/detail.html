@@ -5,11 +5,11 @@
 <div class="page-head">
     <div>
         <h1>{{ name }}</h1>
-        <p>{% if from_jira %}<span class="chip is-neutral">Jira</span> {% endif %}{% if let Some(released) = released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}{% if let Some(target) = target %} Objetivo: {{ target }}{% endif %}</p>
+        <p>{% if let Some(released) = released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}{% if let Some(target) = target %} Objetivo: {{ target }}{% endif %}</p>
     </div>
     <div class="actions">
         <a class="btn is-quiet" href="/releases">Volver a releases</a>
-        {% if is_tl && !from_jira %}
+        {% if is_tl %}
         <a class="icon" href="/releases/{{ id }}/edit" data-dialog aria-label="Editar {{ name }}">{% include "icons/edit.html" %}</a>
         {% endif %}
     </div>

@@ -106,10 +106,8 @@ impl From<sqlx::Error> for AppError {
                 Some("date_change_requests_one_pending") => {
                     return AppError::Validation("Ya hay una propuesta pendiente".to_string());
                 }
-                Some("users_jira_account_id_key") => {
-                    return AppError::Validation(
-                        "Esa cuenta de Jira ya está asignada a otra persona".to_string(),
-                    );
+                Some("deliverables_jira_key_key") => {
+                    return AppError::Validation("Esa historia ya está registrada".to_string());
                 }
                 Some("deliverables_owner_id_fkey") => {
                     return AppError::Validation("El responsable no es válido".to_string());

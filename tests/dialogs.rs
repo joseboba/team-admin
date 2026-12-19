@@ -712,15 +712,15 @@ async fn deliverables_are_edited_and_cancelled_keeping_their_history(pool: PgPoo
     .await;
     assert_eq!(again.status(), StatusCode::CONFLICT);
 
-    let jira = insert_deliverable(&pool, "De Jira", Some("DEV-1")).await;
-    let refused = htmx_post(
+    let with_story = insert_deliverable(&pool, "Con historia", Some("DEV-1")).await;
+    let cancelled = htmx_post(
         session.app.clone(),
-        &format!("/deliverables/{jira}/delete"),
+        &format!("/deliverables/{with_story}/delete"),
         &[],
         &session.tl,
     )
     .await;
-    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    assert_eq!(cancelled.status(), StatusCode::OK);
 }
 
 #[sqlx::test(migrations = "./migrations")]

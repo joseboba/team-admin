@@ -93,11 +93,6 @@ const ROUTES: &[(Method, &str, &[Role])] = &[
     (Method::POST, "/releases/999999", TL),
     (Method::GET, "/releases/999999/delete", TL),
     (Method::POST, "/releases/999999/delete", TL),
-    (Method::GET, "/jira", TL),
-    (Method::POST, "/jira/config", TL),
-    (Method::POST, "/jira/test", TL),
-    (Method::POST, "/jira/sync", TL),
-    (Method::GET, "/jira/status", TL),
 ];
 
 #[sqlx::test(migrations = "./migrations")]

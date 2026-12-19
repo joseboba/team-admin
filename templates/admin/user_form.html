@@ -9,7 +9,6 @@
         {{ ui::select("country_code", "País", countries, errors) }}
     </div>
     {{ ui::input("text", "specialty", "Especialidad", specialty, errors, false, "off") }}
-    {{ ui::input("text", "jira_account_id", "Cuenta de Jira", jira_account_id, errors, false, "off") }}
     {% if editing %}<p class="hint">Cambiar el perfil cierra las sesiones abiertas de la persona.</p>{% endif %}
     <div class="dacts">
         {% if editing %}<a class="btn is-text spacer" href="/admin/users/{{ id }}/reset-password" data-dialog hx-boost="false">{% include "icons/key.html" %}Restablecer contraseña</a>{% endif %}

@@ -9,7 +9,7 @@
     {% if rows.is_empty() %}
     <div class="empty">
         <strong>Sin releases</strong>
-        <p>{% if is_tl %}Crea el primero con el botón Nuevo release o espera la sincronización con Jira.{% else %}Aparecerán aquí cuando el líder técnico los cree o se sincronicen desde Jira.{% endif %}</p>
+        <p>{% if is_tl %}Crea el primero con el botón Nuevo release.{% else %}Aparecerán aquí cuando el líder técnico los cree.{% endif %}</p>
     </div>
     {% else %}
     <div class="table-wrap">
@@ -27,17 +27,15 @@
             <tbody>
                 {% for row in rows %}
                 <tr>
-                    <td class="primary"><a href="/releases/{{ row.id }}">{{ row.name }}</a>{% if row.from_jira %} <span class="chip is-neutral">Jira</span>{% endif %}</td>
+                    <td class="primary"><a href="/releases/{{ row.id }}">{{ row.name }}</a></td>
                     <td>{% if let Some(target) = row.target %}{{ target }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
                     <td>{% if let Some(released) = row.released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}</td>
                     <td class="num">{{ row.total }}</td>
                     <td class="num">{{ row.open }}</td>
                     {% if is_tl %}
                     <td class="acts">
-                        {% if !row.from_jira %}
                         <a class="icon" href="/releases/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.name }}">{% include "icons/edit.html" %}</a>
                         <a class="icon is-danger" href="/releases/{{ row.id }}/delete" data-dialog aria-label="Eliminar {{ row.name }}">{% include "icons/delete.html" %}</a>
-                        {% endif %}
                     </td>
                     {% endif %}
                 </tr>

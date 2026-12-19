@@ -1,8 +1,0 @@
-{
-    "values": [
-        {"created": "2027-01-05T09:00:00.000-0600", "items": [{"field": "status", "toString": "En curso"}]},
-        {"created": "2027-01-09T11:00:00.000-0600", "items": [{"field": "status", "toString": "Listo para QA"}]},
-        {"created": "2027-01-12T09:00:00.000-0600", "items": [{"field": "status", "toString": "Hecho"}]}
-    ],
-    "isLast": true
-}

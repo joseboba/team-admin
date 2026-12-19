@@ -8,7 +8,6 @@
         <a class="icon" href="{{ next_href }}" hx-get="{{ next_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true" aria-label="Mes siguiente">{% include "icons/next.html" %}</a>
         <a class="btn is-quiet" href="{{ today_href }}" hx-get="{{ today_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true">Hoy</a>
     </div>
-    {% if let Some(status) = jira_status %}{% include "jira/_status.html" %}{% endif %}
     <div class="filters" role="group" aria-label="Qué mostrar en el calendario">
         {% for filter in filters %}<a class="fchip c-{{ filter.color }}" role="button" aria-pressed="{{ filter.on }}" href="{{ filter.href }}" hx-get="{{ filter.href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true"><span class="dot"></span>{{ filter.label }}</a>{% endfor %}
     </div>

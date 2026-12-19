@@ -2,17 +2,18 @@
 <form method="post" action="{{ action }}" class="mform" novalidate>
     <h2 id="modal-title">{% if editing %}Editar entregable{% else %}{% if picker.is_some() %}Nueva actividad{% else %}Nuevo entregable{% endif %}{% endif %}</h2>
     {% if let Some(picker) = picker %}{% include "ui/picker.html" %}{% endif %}
-    {% if jira_linked %}<p class="lead">Viene de Jira: el título, el responsable, el release y el estado se sincronizan desde allá.</p>{% endif %}
     {{ ui::general(errors) }}
-    {% if !jira_linked %}
     {{ ui::input("text", "title", "Título", fields.title, errors, false, "off") }}
     <div class="row">
         {{ ui::select("owner_id", "Responsable", owners, errors) }}
         {{ ui::select("release_id", "Release", releases, errors) }}
     </div>
-    {% endif %}
     <div class="row">
+        {{ ui::input("text", "jira_key", "Historia", fields.jira_key, errors, false, "off") }}
         {{ ui::input("text", "pap_key", "Clave PAP", fields.pap_key, errors, false, "off") }}
+    </div>
+    <p class="hint">Clave de la historia en Jira, escrita a mano. Por ejemplo F2026-250 o PAP-1234.</p>
+    <div class="row">
         {{ ui::input("text", "estimate_days", "Estimación en días", fields.estimate_days, errors, false, "off") }}
     </div>
     {% if !editing %}

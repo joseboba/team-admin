@@ -502,10 +502,12 @@ async fn rail_counts_pending_requests_and_date_changes(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
-        "insert into date_change_requests (deliverable_id, field, old_date, new_date, source)
-         values ($1, 'committed', current_date + 40, current_date + 50, 'jira')",
+        "insert into date_change_requests
+            (deliverable_id, field, old_date, new_date, source, reason_category, reason_note, requested_by)
+         values ($1, 'committed', current_date + 40, current_date + 50, 'dev', 'scope', 'Más alcance', $2)",
     )
     .bind(far)
+    .bind(seeded.dev_a)
     .execute(&pool)
     .await
     .unwrap();
@@ -532,7 +534,7 @@ async fn rail_links_follow_the_profile(pool: PgPool) {
     }
     let tl = home(&cookies, "/", &cookies.tl).await;
     assert!(tl.contains("<h3><span class=\"label\">Aprobaciones</span></h3>"));
-    assert!(tl.contains(">Cambios de fecha</span>") && tl.contains(">Jira</span>"));
+    assert!(tl.contains(">Cambios de fecha</span>"));
     assert!(tl.contains(">Mis ausencias</span>") && tl.contains(">Saldos</span>"));
     for name in ["Usuarios", "Tipos de ausencia", "Cupos", "Países"] {
         assert!(tl.contains(&format!(">{name}</span>")), "{name}");
@@ -543,7 +545,6 @@ async fn rail_links_follow_the_profile(pool: PgPool) {
     for cookie in [&cookies.manager, &cookies.dev_a] {
         let page = home(&cookies, "/", cookie).await;
         assert!(!page.contains(">Cambios de fecha</span>"));
-        assert!(!page.contains(">Jira</span>"));
         assert!(!page.contains("Aprobaciones"));
     }
     let dev = home(&cookies, "/", &cookies.dev_a).await;

@@ -14,7 +14,6 @@ use crate::deliverables;
 use crate::error::AppError;
 use crate::forms;
 use crate::holidays;
-use crate::jira::{self, SyncStatus, Trigger};
 use crate::state::AppState;
 use crate::ui::Htmx;
 
@@ -82,7 +81,6 @@ struct CalendarPage {
     selected: String,
     can_create: bool,
     create_label: &'static str,
-    jira_status: Option<SyncStatus>,
 }
 
 #[derive(Template)]
@@ -411,8 +409,7 @@ async fn deliverable_activities(
         ];
         for (group, prefix, tone, date, kind) in candidates {
             let Some(date) = date else { continue };
-            let cancel =
-                is_tl && deliverables::cancellable(&record.status, record.jira_key.is_some());
+            let cancel = is_tl && deliverables::cancellable(&record.status);
             activities.push(Activity {
                 group,
                 start: date,
@@ -621,15 +618,6 @@ pub async fn home(
     Query(query): Query<HomeQuery>,
 ) -> Result<Response, AppError> {
     let pool = &state.pool;
-    let mut jira_status = None;
-    if user.role == Role::Tl && state.jira.is_some() {
-        if jira::sync_ready(&state).await?
-            && jira::sync_is_stale(pool, state.config.jira_sync_interval_minutes).await?
-        {
-            jira::spawn_sync(state.clone(), Trigger::Login);
-        }
-        jira_status = Some(jira::sync_status(&state).await?);
-    }
     let today = calendar::today(pool).await?;
     let month = Month::from_query(query.month.as_deref(), today)?;
     let hidden = Hidden::parse(query.hide.as_deref());
@@ -669,7 +657,6 @@ pub async fn home(
         selected: selected.to_string(),
         can_create: can_create(&user),
         create_label,
-        jira_status,
     }
     .into_response())
 }

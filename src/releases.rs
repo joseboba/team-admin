@@ -25,7 +25,6 @@ pub struct ReleaseRow {
     released: Option<String>,
     total: i64,
     open: i64,
-    from_jira: bool,
 }
 
 pub struct ReleaseItem {
@@ -54,7 +53,6 @@ pub struct DetailPage {
     is_tl: bool,
     id: i64,
     name: String,
-    from_jira: bool,
     target: Option<String>,
     released: Option<String>,
     items: Vec<ReleaseItem>,
@@ -85,7 +83,6 @@ pub struct ReleaseInput {
 struct ReleaseRecord {
     id: i64,
     name: String,
-    jira_version_id: Option<String>,
     target_date: Option<Date>,
     released_at: Option<Date>,
     total: i64,
@@ -106,7 +103,7 @@ struct ItemRecord {
 
 macro_rules! release_select {
     () => {
-        "select r.id, r.name, r.jira_version_id, r.target_date, r.released_at,
+        "select r.id, r.name, r.target_date, r.released_at,
         count(d.id) as total,
         count(d.id) filter (where d.status in ('todo', 'in_progress', 'in_review')) as open
      from releases r left join deliverables d on d.release_id = r.id"
@@ -133,7 +130,6 @@ pub async fn list(
                 id: record.id,
                 target: record.target_date.map(|date| dates.day(date)),
                 released: record.released_at.map(|date| dates.day(date)),
-                from_jira: record.jira_version_id.is_some(),
                 name: record.name,
                 total: record.total,
                 open: record.open,
@@ -168,7 +164,6 @@ pub async fn detail(
         nav: user.nav(),
         is_tl: user.role == Role::Tl,
         id,
-        from_jira: record.jira_version_id.is_some(),
         target: record.target_date.map(|date| dates.day(date)),
         released: record.released_at.map(|date| dates.day(date)),
         name: record.name,
@@ -237,19 +232,13 @@ pub async fn new_form(Auth(user, _): Auth<TlOnly>, Htmx(htmx): Htmx) -> Result<R
     ui::dialog(htmx, user.nav(), "Nuevo release", StatusCode::OK, &form)
 }
 
-async fn editable(state: &AppState, id: i64) -> Result<ReleaseRecord, AppError> {
+async fn find(state: &AppState, id: i64) -> Result<ReleaseRecord, AppError> {
     let record: Option<ReleaseRecord> =
         sqlx::query_as(concat!(release_select!(), " where r.id = $1 group by r.id"))
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
-    let record = record.ok_or(AppError::NotFound)?;
-    if record.jira_version_id.is_some() {
-        return Err(AppError::Conflict(
-            "Un release de Jira se edita en Jira".to_string(),
-        ));
-    }
-    Ok(record)
+    record.ok_or(AppError::NotFound)
 }
 
 pub async fn edit_form(
@@ -258,7 +247,7 @@ pub async fn edit_form(
     Htmx(htmx): Htmx,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
-    let record = editable(&state, id).await?;
+    let record = find(&state, id).await?;
     let input = ReleaseInput {
         name: record.name,
         target_date: record
@@ -281,7 +270,7 @@ pub async fn update(
     Path(id): Path<i64>,
     Form(input): Form<ReleaseInput>,
 ) -> Result<Response, AppError> {
-    editable(&state, id).await?;
+    find(&state, id).await?;
     let mut errors = Errors::default();
     let name = errors.check("name", forms::required_text(&input.name, "El nombre", 120));
     let target = errors.check("target_date", forms::opt_date(&input.target_date));
@@ -318,7 +307,7 @@ pub async fn delete_confirm(
     Htmx(htmx): Htmx,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
-    let record = editable(&state, id).await?;
+    let record = find(&state, id).await?;
     let mut confirm = ui::confirm_for(
         format!("¿Eliminar {}?", record.name),
         "El release se elimina por completo.".to_string(),
@@ -349,7 +338,7 @@ pub async fn delete(
     Htmx(htmx): Htmx,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
-    let record = editable(&state, id).await?;
+    let record = find(&state, id).await?;
     if record.total > 0 {
         return Err(AppError::Conflict(format!(
             "El release tiene {} entregables asignados y no se puede eliminar",

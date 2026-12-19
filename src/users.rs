@@ -40,7 +40,6 @@ pub struct UserForm {
     name: String,
     email: String,
     specialty: String,
-    jira_account_id: String,
     roles: Vec<Choice>,
     countries: Vec<Choice>,
     errors: Errors,
@@ -58,8 +57,6 @@ pub struct CreateForm {
     specialty: String,
     #[serde(default)]
     country_code: String,
-    #[serde(default)]
-    jira_account_id: String,
 }
 
 #[derive(Deserialize)]
@@ -74,8 +71,6 @@ pub struct UpdateForm {
     specialty: String,
     #[serde(default)]
     country_code: String,
-    #[serde(default)]
-    jira_account_id: String,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +88,6 @@ struct Profile {
     email: String,
     specialty: Option<String>,
     country_code: String,
-    jira_account_id: Option<String>,
 }
 
 fn role_choices(selected: &str) -> Vec<Choice> {
@@ -121,15 +115,6 @@ fn parse_role(value: &str) -> Result<Role, AppError> {
     Role::parse(value).ok_or_else(|| AppError::Validation("El perfil no es válido".to_string()))
 }
 
-fn jira_account_id(value: &str) -> Result<Option<String>, AppError> {
-    match forms::opt_text(value) {
-        Some(text) if text.chars().count() > 128 => Err(AppError::Validation(
-            "La cuenta de Jira admite hasta 128 caracteres".to_string(),
-        )),
-        other => Ok(other),
-    }
-}
-
 fn specialty(value: &str) -> Result<Option<String>, AppError> {
     match forms::opt_text(value) {
         Some(text) if text.chars().count() > 40 => Err(AppError::Validation(
@@ -144,20 +129,17 @@ fn profile(
     email: &str,
     specialty_text: &str,
     country: &str,
-    jira: &str,
     errors: &mut Errors,
 ) -> Option<Profile> {
     let name = errors.check("name", forms::required_text(name, "El nombre", 120));
     let email = errors.check("email", forms::email(email));
     let specialty = errors.check("specialty", specialty(specialty_text));
     let country_code = errors.check("country_code", forms::country_code(country));
-    let jira_account_id = errors.check("jira_account_id", jira_account_id(jira));
     Some(Profile {
         name: name?,
         email: email?,
         specialty: specialty?,
         country_code: country_code?,
-        jira_account_id: jira_account_id?,
     })
 }
 
@@ -187,7 +169,6 @@ fn blank_form(editing: bool, id: i64) -> UserForm {
         name: String::new(),
         email: String::new(),
         specialty: String::new(),
-        jira_account_id: String::new(),
         roles: Vec::new(),
         countries: Vec::new(),
         errors: Errors::default(),
@@ -254,15 +235,14 @@ pub async fn create(
         &form.email,
         &form.specialty,
         &form.country_code,
-        &form.jira_account_id,
         &mut errors,
     );
     if let (Some(profile), Some(role)) = (parsed, role) {
         let password = auth::temp_password();
         let password_hash = auth::hash_password(password.clone()).await?;
         let inserted = sqlx::query(
-            "insert into users (name, email, password_hash, role, specialty, country_code, jira_account_id)
-             values ($1, $2, $3, $4, $5, $6, $7)",
+            "insert into users (name, email, password_hash, role, specialty, country_code)
+             values ($1, $2, $3, $4, $5, $6)",
         )
         .bind(&profile.name)
         .bind(&profile.email)
@@ -270,7 +250,6 @@ pub async fn create(
         .bind(role.as_str())
         .bind(&profile.specialty)
         .bind(&profile.country_code)
-        .bind(&profile.jira_account_id)
         .execute(&state.pool)
         .await
         .map_err(AppError::from);
@@ -301,7 +280,6 @@ pub async fn create(
         name: form.name,
         email: form.email,
         specialty: form.specialty,
-        jira_account_id: form.jira_account_id,
         errors,
         ..blank_form(false, 0)
     };
@@ -323,21 +301,18 @@ pub async fn edit_form(
     Htmx(htmx): Htmx,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
-    let row: Option<(String, String, String, String, String, String)> = sqlx::query_as(
-        "select name, email, role, coalesce(specialty, ''), country_code,
-            coalesce(jira_account_id, '')
+    let row: Option<(String, String, String, String, String)> = sqlx::query_as(
+        "select name, email, role, coalesce(specialty, ''), country_code
          from users where id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)
     .await?;
-    let (name, email, role, specialty, country_code, jira_account_id) =
-        row.ok_or(AppError::NotFound)?;
+    let (name, email, role, specialty, country_code) = row.ok_or(AppError::NotFound)?;
     let view = UserForm {
         name,
         email,
         specialty,
-        jira_account_id,
         ..blank_form(true, id)
     };
     render_form(
@@ -372,14 +347,13 @@ pub async fn update(
         &form.email,
         &form.specialty,
         &form.country_code,
-        &form.jira_account_id,
         &mut errors,
     );
     if let (Some(profile), Some(role)) = (parsed, role) {
         let updated = sqlx::query(
             "update users
-             set name = $2, email = $3, specialty = $4, country_code = $5, jira_account_id = $6,
-                 role = coalesce($7, role)
+             set name = $2, email = $3, specialty = $4, country_code = $5,
+                 role = coalesce($6, role)
              where id = $1",
         )
         .bind(id)
@@ -387,7 +361,6 @@ pub async fn update(
         .bind(&profile.email)
         .bind(&profile.specialty)
         .bind(&profile.country_code)
-        .bind(&profile.jira_account_id)
         .bind(role)
         .execute(&state.pool)
         .await
@@ -405,7 +378,6 @@ pub async fn update(
         name: form.name,
         email: form.email,
         specialty: form.specialty,
-        jira_account_id: form.jira_account_id,
         errors,
         ..blank_form(true, id)
     };

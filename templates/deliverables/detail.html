@@ -32,11 +32,7 @@
                 <tr><th scope="row">Responsable</th><td>{% if let Some(owner) = owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td></tr>
                 <tr><th scope="row">Release</th><td>{% if let Some((release_id, name)) = release %}<a href="/releases/{{ release_id }}">{{ name }}</a>{% else %}<span class="is-inactive">Sin release</span>{% endif %}</td></tr>
                 <tr><th scope="row">Clave PAP</th><td>{% if let Some(pap) = pap_key %}{{ pap }}{% else %}<span class="is-inactive">Sin PAP</span>{% endif %}</td></tr>
-                {% if let Some(key) = jira_key %}
-                <tr><th scope="row">Jira</th><td>{{ key }}{% if let Some(status) = jira_status %} · {{ status }}{% endif %}{% if let Some(parent) = jira_parent %} · épica {{ parent }}{% endif %}</td></tr>
-                <tr><th scope="row">Vencimiento en Jira</th><td>{% if let Some(due) = jira_due %}{{ due }}{% else %}<span class="is-inactive">Jira sin fecha</span>{% endif %}</td></tr>
-                <tr><th scope="row">Última sincronización</th><td>{% if let Some(day) = jira_synced %}{{ day }}{% else %}<span class="is-inactive">Aún no sincronizado</span>{% endif %}</td></tr>
-                {% endif %}
+                <tr><th scope="row">Historia</th><td>{% if let Some(key) = jira_key %}{{ key }}{% else %}<span class="is-inactive">Sin historia</span>{% endif %}</td></tr>
             </tbody>
         </table>
     </div>
@@ -59,7 +55,7 @@
                 <tr>
                     <td class="primary">{{ request.field_label }}</td>
                     <td class="nowrap">{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
-                    <td>{% if request.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = request.requester %}{{ name }}{% endif %}{% endif %}</td>
+                    <td>{% if let Some(name) = request.requester %}{{ name }}{% endif %}</td>
                     <td>{{ request.note }}</td>
                 </tr>
                 {% endfor %}
