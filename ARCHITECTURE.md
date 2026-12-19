@@ -28,6 +28,7 @@ Estas decisiones mandan sobre cualquier sección que las contradiga.
   - El calendario de ausencias del equipo pinta los festivos del país de cada persona.
   - Métricas (fase 5): `business_days` recibe el país, `business_days(from_date date, to_date date, p_country char(2))`, y descuenta fines de semana y las filas de `holidays` de ese país. `absence_days` y la capacidad usan el país de cada usuario. Los valores esperados de las pruebas de 5.10 se mantienen si los datos de prueba no cargan festivos; agregar un caso con un festivo.
   - Los saldos de ausencias por día (fase 2) también descuentan fines de semana y festivos del país del usuario.
+- **Interacción de la interfaz (2026-12-19).** La migración `0005_ui_interaction.sql` entra antes de la fase 4, así que la fase 4 usa `0006` (`milestones`) y la fase 5 `0007` (`metrics`). Cambios: se elimina `holiday_reviews` y la revisión mensual de festivos; `absence_types` gana `measure` (`days`, `hours`, `both`) y `color`, y la FK compuesta tipo-unidad se sustituye por el trigger `absences_unit_matches_type`; `absences` gana `start_time`, `end_time` y `color`; `holidays` y `deliverables` ganan `color`; `absence_usage` cuenta una ausencia por horas como horas/8 de día en cupos por días. El calendario único (`/`) reemplaza a `/absences/calendar` y `/holidays`, que redirigen con 303.
 - **Pendiente del TL antes de la fase 3:** nombres de estado de Jira (desarrollo entregado, revisión, cancelado) y si la fecha de vencimiento de Jira es la fecha comprometida.
 
 ## 1. Problema
