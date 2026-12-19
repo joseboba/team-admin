@@ -236,5 +236,54 @@
     document.addEventListener("htmx:responseError", () => toast("No se pudo completar la acción. Inténtalo de nuevo."));
     document.addEventListener("htmx:sendError", () => toast("Sin conexión con el servidor. Inténtalo de nuevo."));
 
+    const tip = $("#tip");
+
+    const hideTip = () => tip?.classList.remove("on");
+
+    const showTip = (event, target) => {
+        if (!tip) return;
+        const title = document.createElement("b");
+        title.textContent = target.dataset.tipTitle ?? "";
+        tip.replaceChildren(title);
+        for (const row of (target.dataset.tip ?? "").split("\n").filter(Boolean)) {
+            const [tone, ...words] = row.split(" ");
+            const line = document.createElement("div");
+            const swatch = document.createElement("i");
+            swatch.className = tone;
+            line.append(swatch, words.join(" "));
+            tip.append(line);
+        }
+        tip.classList.add("on");
+        const left = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
+        tip.style.setProperty("left", `${Math.max(8, left)}px`);
+        tip.style.setProperty("top", `${Math.max(8, event.clientY - tip.offsetHeight - 12)}px`);
+    };
+
+    document.addEventListener("pointermove", (event) => {
+        const target = event.target.closest?.("[data-tip]");
+        if (target) showTip(event, target);
+        else hideTip();
+    });
+
+    document.documentElement.addEventListener("pointerleave", hideTip);
+
+    const selectPerson = (row) =>
+        $$("tr[data-pick]").forEach((other) => other.setAttribute("aria-selected", String(other === row)));
+
+    document.addEventListener("click", (event) => {
+        const toggle = event.target.closest("[data-table-toggle]");
+        if (toggle) {
+            const card = toggle.closest(".card");
+            const showing = card.classList.toggle("as-table");
+            toggle.textContent = showing ? "Ver gráfica" : "Ver tabla";
+            toggle.setAttribute("aria-pressed", String(showing));
+            return;
+        }
+        const row = event.target.closest("tr[data-pick]");
+        if (!row) return;
+        if (event.target.closest("button")) selectPerson(row);
+        else $("button", row)?.click();
+    });
+
     prepare(document);
 })();

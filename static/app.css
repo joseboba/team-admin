@@ -712,3 +712,61 @@ dialog[open]::backdrop { background: rgba(5, 9, 18, 0.62); }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+:root {
+    --s-1: #338ced;
+    --s-2: #e76624;
+    --s-3: #00a888;
+    --ctx: #5d6b86;
+    --good: #53c556;
+    --warn: #fbb315;
+    --crit: #f07172;
+    --axis: #3a4a6b;
+}
+
+.st { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.st svg { width: 14px; height: 14px; fill: currentColor; }
+.st.ok, .st.done { background: #173a22; color: #8fe08c; }
+.st.risk { background: #45380f; color: #ffd36a; }
+.st.late { background: #4a2428; color: #ffadab; }
+.st.ext { background: var(--neutral-bg); color: var(--neutral-fg); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 1rem; color: var(--text-muted); font-size: 0.8125rem; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key-box { width: 14px; height: 10px; border-radius: 3px; background: var(--s-1); }
+.key-box.g-qa { opacity: 0.45; }
+.key-diamond { width: 12px; height: 12px; fill: var(--text-strong); }
+.key-line { width: 2px; height: 14px; background: var(--accent); }
+
+.roadmap-group .table-wrap { margin-top: 0.75rem; }
+.gantt-wrap { overflow-x: auto; background: var(--surface); border-radius: 16px; padding: 0.5rem 0.75rem; }
+svg.gantt { display: block; width: 100%; min-width: 720px; height: auto; font-family: "Albert Sans", system-ui, sans-serif; }
+svg.gantt .tick { fill: var(--text-faint); font-size: 12px; }
+svg.gantt .lab { fill: var(--text); font-size: 13px; font-weight: 500; }
+svg.gantt .g-month { stroke: var(--line); stroke-width: 1; }
+svg.gantt .g-hit { fill: transparent; }
+svg.gantt .g-row:hover .g-hit { fill: rgba(255, 255, 255, 0.04); }
+svg.gantt .g-dev { fill: var(--s-1); }
+svg.gantt .g-qa { fill: var(--s-1); opacity: 0.45; }
+svg.gantt .t-ext .g-dev, svg.gantt .t-ext .g-qa { fill: var(--ctx); }
+svg.gantt .t-done .g-dev, svg.gantt .t-done .g-qa { fill: var(--s-3); }
+svg.gantt .g-marker { stroke: var(--surface); stroke-width: 2; fill: var(--good); }
+svg.gantt .t-risk .g-marker { fill: var(--warn); }
+svg.gantt .t-late .g-marker { fill: var(--crit); }
+svg.gantt .t-ext .g-marker { fill: var(--ctx); }
+svg.gantt .g-today { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+svg.gantt .g-today-label { fill: var(--accent-strong); font-size: 11px; font-weight: 600; }
+
+.tip { position: fixed; z-index: 30; pointer-events: none; max-width: 22rem; background: #e3e9f4; color: #172033; border-radius: 8px; padding: 9px 12px; font-size: 0.8125rem; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateY(4px); transition: opacity 120ms, transform 120ms; }
+.tip.on { opacity: 1; transform: none; }
+.tip b { display: block; margin-bottom: 3px; }
+.tip div { display: flex; align-items: flex-start; gap: 8px; }
+.tip i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 2px; background: transparent; }
+.tip i.s1 { background: var(--s-1); }
+.tip i.s2 { background: var(--s-2); }
+.tip i.s3 { background: var(--s-3); }
+.tip i.ctx, .tip i.ext { background: var(--ctx); }
+.tip i.ok { background: var(--good); }
+.tip i.risk { background: var(--warn); }
+.tip i.late { background: var(--crit); }
+.tip i.done { background: var(--s-3); }

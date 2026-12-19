@@ -1,0 +1,1 @@
+<span class="st {{ status.tone }}">{% if status.tone == "ok" || status.tone == "done" %}{% include "icons/check.html" %}{% else if status.tone == "risk" %}{% include "icons/warning.html" %}{% else if status.tone == "late" %}{% include "icons/error.html" %}{% else %}{% include "icons/info.html" %}{% endif %}{{ status.label }}</span>

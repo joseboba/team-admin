@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Roadmap · Portal de equipo{% endblock %}
+{% block content %}
+<div id="zone">
+<div class="page-head">
+    <div><h1>Roadmap</h1><p>Hitos por producto: el plan contra lo que dicen sus entregables.</p></div>
+    {% if is_tl %}<div class="actions"><a class="btn" href="/roadmap/milestones/new" data-dialog>{% include "icons/add.html" %}Nuevo hito</a></div>{% endif %}
+</div>
+{% if groups.is_empty() %}
+<div class="empty">
+    <strong>Sin hitos</strong>
+    <p>{% if is_tl %}Crea el primero con el botón Nuevo hito.{% else %}Aparecerán aquí cuando el líder técnico los cree.{% endif %}</p>
+</div>
+{% else %}
+<div class="legend" role="list" aria-label="Cómo leer el cronograma">
+    <span role="listitem"><i class="key-box g-dev"></i>Desarrollo</span>
+    <span role="listitem"><i class="key-box g-qa"></i>QA</span>
+    <span role="listitem"><svg class="key-diamond" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0l8 8-8 8-8-8z"/></svg>Fecha real o proyectada</span>
+    <span role="listitem"><i class="key-line"></i>Hoy</span>
+</div>
+{% for group in groups %}
+<section class="section roadmap-group" aria-label="{{ group.product }}">
+    <h2>{{ group.product }}</h2>
+    {% let gantt = group.gantt %}{% include "roadmap/_gantt.html" %}
+    <div class="table-wrap">
+        <table class="table stacked">
+            <thead>
+                <tr>
+                    <th scope="col">Hito</th>
+                    <th scope="col">Inicio</th>
+                    <th scope="col">Fin de desarrollo</th>
+                    <th scope="col">Fin de QA</th>
+                    <th scope="col">Entregables</th>
+                    <th scope="col">Estado</th>
+                    {% if is_tl %}<th scope="col" class="acts"><span class="visually-hidden">Acciones</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in group.rows %}
+                <tr>
+                    <td class="primary" data-label="Hito"><a href="/roadmap/milestones/{{ row.id }}">{{ row.title }}</a>{% if let Some(code) = row.epic %} <span class="chip is-neutral">{{ code }}</span>{% endif %}{% if row.approximate %} <span class="chip is-neutral">Aproximada</span>{% endif %}</td>
+                    <td class="nowrap" data-label="Inicio">{% if let Some(day) = row.start %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
+                    <td class="nowrap" data-label="Fin de desarrollo">{% if let Some(day) = row.dev_end %}{% if let Some(previous) = row.previous %}<s>{{ previous }}</s> {% endif %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
+                    <td class="nowrap" data-label="Fin de QA">{% if let Some(day) = row.qa_end %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
+                    <td data-label="Entregables">{{ row.deliverables }}</td>
+                    <td data-label="Estado">{% let status = row.status %}{% include "roadmap/_status.html" %}{% if let Some(note) = status.note %}<span class="sub">{{ note }}</span>{% endif %}</td>
+                    {% if is_tl %}
+                    <td class="acts">
+                        <a class="icon" href="/roadmap/milestones/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.title }}">{% include "icons/edit.html" %}</a>
+                        <a class="icon is-danger" href="/roadmap/milestones/{{ row.id }}/delete" data-dialog aria-label="Eliminar {{ row.title }}">{% include "icons/delete.html" %}</a>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endfor %}
+{% endif %}
+<div class="tip" id="tip" role="status"></div>
+</div>
+{% endblock %}

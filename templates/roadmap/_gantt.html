@@ -1,0 +1,16 @@
+<div class="gantt-wrap">
+    <svg class="gantt" viewBox="0 0 {{ gantt.width }} {{ gantt.height }}" aria-hidden="true" focusable="false">
+        {% for x in gantt.month_lines %}<line class="g-month" x1="{{ x }}" x2="{{ x }}" y1="24" y2="{{ gantt.height }}"/>{% endfor %}
+        {% for month in gantt.months %}<text class="tick" x="{{ month.x }}" y="{{ month.y }}">{{ month.text }}</text>{% endfor %}
+        {% for bar in gantt.bars %}
+        <g class="g-row t-{{ bar.tone }}" data-tip-title="{{ bar.full_label }}" data-tip="{{ bar.tone }} {{ bar.tip }}">
+            <rect class="g-hit" x="0" y="{{ bar.band_y }}" width="{{ gantt.width }}" height="36"/>
+            <text class="lab" x="0" y="{{ bar.text_y }}">{{ bar.label }}</text>
+            {% if let Some(dev) = bar.dev %}<rect class="g-dev" x="{{ dev.x }}" y="{{ dev.y }}" width="{{ dev.w }}" height="{{ dev.h }}" rx="4"/>{% endif %}
+            {% if let Some(qa) = bar.qa %}<rect class="g-qa" x="{{ qa.x }}" y="{{ qa.y }}" width="{{ qa.w }}" height="{{ qa.h }}" rx="4"/>{% endif %}
+            {% if let Some(path) = bar.marker %}<path class="g-marker" d="{{ path }}"/>{% endif %}
+        </g>
+        {% endfor %}
+        {% if let Some(x) = gantt.today_x %}<line class="g-today" x1="{{ x }}" x2="{{ x }}" y1="22" y2="{{ gantt.height }}"/><text class="g-today-label" x="{{ x }}" y="12" text-anchor="middle">Hoy</text>{% endif %}
+    </svg>
+</div>

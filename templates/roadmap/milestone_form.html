@@ -1,0 +1,28 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{% if editing %}/roadmap/milestones/{{ id }}{% else %}/roadmap/milestones{% endif %}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar hito{% else %}Nuevo hito{% endif %}</h2>
+    {{ ui::general(errors) }}
+    <div class="tf{% if errors.has("product") %} invalid{% endif %}">
+        <input id="f-product" name="product" type="text" value="{{ fields.product }}" placeholder=" " autocomplete="off" list="products"{% if errors.has("product") %} aria-invalid="true" aria-describedby="e-product"{% endif %}>
+        <label for="f-product">Producto</label>
+        {% if let Some(message) = errors.on("product") %}<small class="err" id="e-product">{{ message }}</small>{% endif %}
+        <datalist id="products">{% for product in products %}<option value="{{ product }}"></option>{% endfor %}</datalist>
+    </div>
+    {{ ui::input("text", "title", "Título", fields.title, errors, false, "off") }}
+    <div class="row">
+        {{ ui::input("text", "epic_code", "Código de la épica", fields.epic_code, errors, false, "off") }}
+        {{ ui::select("progress", "Avance", progress, errors) }}
+    </div>
+    <div class="row">
+        {{ ui::input("date", "start_date", "Inicio", fields.start_date, errors, true, "off") }}
+        {{ ui::input("date", "dev_end_date", "Fin de desarrollo", fields.dev_end_date, errors, true, "off") }}
+    </div>
+    {{ ui::input("date", "qa_end_date", "Fin de QA", fields.qa_end_date, errors, true, "off") }}
+    {% if editing %}<p class="hint">Si cambias el fin de desarrollo, la fecha anterior queda tachada junto a la nueva.</p>{% endif %}
+    {{ ui::area("description", "Descripción", fields.description, errors) }}
+    {{ ui::switch("approximate", "Fechas aproximadas", fields.approximate == "on") }}
+    <div class="dacts">
+        <a class="btn is-text" href="/roadmap" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear hito{% endif %}</button>
+    </div>
+</form>

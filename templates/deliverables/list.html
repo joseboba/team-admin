@@ -9,6 +9,7 @@
 <form method="get" action="/deliverables" class="filter-bar" hx-get="/deliverables" hx-trigger="change" hx-target="#zone" hx-swap="outerHTML" hx-push-url="true">
     {% if show_committed %}{{ ui::select("owner", "Responsable", owners, no_errors) }}{% endif %}
     {{ ui::select("release", "Release", releases, no_errors) }}
+    {% if show_committed %}{{ ui::select("milestone", "Hito", milestones, no_errors) }}{% endif %}
     {{ ui::select("status", "Estado", statuses, no_errors) }}
     <button type="submit" class="btn is-quiet">Filtrar</button>
 </form>

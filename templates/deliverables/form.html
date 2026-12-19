@@ -8,6 +8,7 @@
         {{ ui::select("owner_id", "Responsable", owners, errors) }}
         {{ ui::select("release_id", "Release", releases, errors) }}
     </div>
+    {{ ui::select("milestone_id", "Hito del roadmap", milestones, errors) }}
     <div class="row">
         {{ ui::input("text", "jira_key", "Historia", fields.jira_key, errors, false, "off") }}
         {{ ui::input("text", "pap_key", "Clave PAP", fields.pap_key, errors, false, "off") }}

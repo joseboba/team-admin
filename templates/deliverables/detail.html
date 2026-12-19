@@ -31,6 +31,7 @@
             <tbody>
                 <tr><th scope="row">Responsable</th><td>{% if let Some(owner) = owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td></tr>
                 <tr><th scope="row">Release</th><td>{% if let Some((release_id, name)) = release %}<a href="/releases/{{ release_id }}">{{ name }}</a>{% else %}<span class="is-inactive">Sin release</span>{% endif %}</td></tr>
+                {% if show_committed %}<tr><th scope="row">Hito</th><td>{% if let Some((milestone_id, name)) = milestone %}<a href="/roadmap/milestones/{{ milestone_id }}">{{ name }}</a>{% else %}<span class="is-inactive">Sin hito</span>{% endif %}</td></tr>{% endif %}
                 <tr><th scope="row">Clave PAP</th><td>{% if let Some(pap) = pap_key %}{{ pap }}{% else %}<span class="is-inactive">Sin PAP</span>{% endif %}</td></tr>
                 <tr><th scope="row">Historia</th><td>{% if let Some(key) = jira_key %}{{ key }}{% else %}<span class="is-inactive">Sin historia</span>{% endif %}</td></tr>
             </tbody>

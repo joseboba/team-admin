@@ -68,7 +68,7 @@ pub enum ReasonCategory {
 }
 
 impl ReasonCategory {
-    const ALL: [ReasonCategory; 5] = [
+    pub const ALL: [ReasonCategory; 5] = [
         ReasonCategory::Scope,
         ReasonCategory::ExternalDependency,
         ReasonCategory::Estimation,
@@ -76,7 +76,7 @@ impl ReasonCategory {
         ReasonCategory::Bug,
     ];
 
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             ReasonCategory::Scope => "scope",
             ReasonCategory::ExternalDependency => "external_dependency",
@@ -86,7 +86,7 @@ impl ReasonCategory {
         }
     }
 
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             ReasonCategory::Scope => "Cambio de alcance",
             ReasonCategory::ExternalDependency => "Dependencia externa",
@@ -294,6 +294,18 @@ async fn release_choices(pool: &PgPool, selected: Option<i64>) -> Result<Vec<Cho
         .collect())
 }
 
+async fn milestone_choices(pool: &PgPool, selected: Option<i64>) -> Result<Vec<Choice>, AppError> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "select id, title from milestones order by product, start_date nulls last, id",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, title)| choice(id, title, selected == Some(id)))
+        .collect())
+}
+
 pub struct ListRow {
     id: i64,
     title: String,
@@ -342,6 +354,7 @@ pub struct ListPage {
     rows: Vec<ListRow>,
     owners: Vec<Choice>,
     releases: Vec<Choice>,
+    milestones: Vec<Choice>,
     statuses: Vec<Choice>,
     no_errors: Errors,
 }
@@ -364,6 +377,7 @@ pub struct DetailPage {
     status_tone: &'static str,
     owner: Option<String>,
     release: Option<(i64, String)>,
+    milestone: Option<(i64, String)>,
     pap_key: Option<String>,
     estimate: Option<String>,
     committed: DateCell,
@@ -387,6 +401,7 @@ pub struct DeliverableForm {
     picker: Option<Picker>,
     owners: Vec<Choice>,
     releases: Vec<Choice>,
+    milestones: Vec<Choice>,
     statuses: Vec<Choice>,
     fields: DeliverableFields,
     errors: Errors,
@@ -433,6 +448,7 @@ pub struct RequestsPage {
 pub struct ListQuery {
     owner: Option<String>,
     release: Option<String>,
+    milestone: Option<String>,
     status: Option<String>,
 }
 
@@ -455,6 +471,8 @@ pub struct DeliverableFields {
     pub owner_id: String,
     #[serde(default)]
     pub release_id: String,
+    #[serde(default)]
+    pub milestone_id: String,
     #[serde(default)]
     pub status: String,
     #[serde(default)]
@@ -516,6 +534,7 @@ struct EditRecord {
     estimate_days: Option<f64>,
     owner_id: Option<i64>,
     release_id: Option<i64>,
+    milestone_id: Option<i64>,
     color: Option<String>,
 }
 
@@ -526,6 +545,8 @@ struct DetailRecord {
     pap_key: Option<String>,
     release_id: Option<i64>,
     release: Option<String>,
+    milestone_id: Option<i64>,
+    milestone: Option<String>,
     owner_id: Option<i64>,
     owner: Option<String>,
     estimate_days: Option<f64>,
@@ -632,6 +653,11 @@ pub async fn list(
         parse_filter(&query.owner)?
     };
     let release = parse_filter(&query.release)?;
+    let milestone = if is_dev {
+        None
+    } else {
+        parse_filter(&query.milestone)?
+    };
     let status = query.status.as_deref().filter(|value| !value.is_empty());
     if let Some(value) = status
         && !STATUSES.iter().any(|(known, _, _)| *known == value)
@@ -649,11 +675,13 @@ pub async fn list(
          where ($1::bigint is null or d.owner_id = $1)
            and ($2::bigint is null or d.release_id = $2)
            and ($3::text is null or d.status = $3)
+           and ($4::bigint is null or d.milestone_id = $4)
          order by d.status in ('delivered', 'cancelled'), d.committed_date nulls last, d.id",
     )
     .bind(owner)
     .bind(release)
     .bind(status)
+    .bind(milestone)
     .fetch_all(&state.pool)
     .await?;
     let rows = records
@@ -686,6 +714,7 @@ pub async fn list(
         rows,
         owners: with_blank(owner_choices(&state.pool, owner).await?, "Todos"),
         releases: with_blank(release_choices(&state.pool, release).await?, "Todos"),
+        milestones: with_blank(milestone_choices(&state.pool, milestone).await?, "Todos"),
         statuses: with_blank(status_choices(status, true), "Todos"),
         no_errors: Errors::default(),
     }
@@ -759,6 +788,7 @@ async fn render_form(
 ) -> Result<Response, AppError> {
     let owner = forms::opt_id(&fields.owner_id).ok().flatten();
     let release = forms::opt_id(&fields.release_id).ok().flatten();
+    let milestone = forms::opt_id(&fields.milestone_id).ok().flatten();
     let status_value = if fields.status.is_empty() {
         "todo"
     } else {
@@ -780,6 +810,7 @@ async fn render_form(
         picker,
         owners: with_blank(owner_choices(&state.pool, owner).await?, "Sin responsable"),
         releases: with_blank(release_choices(&state.pool, release).await?, "Sin release"),
+        milestones: with_blank(milestone_choices(&state.pool, milestone).await?, "Sin hito"),
         statuses: status_choices(Some(status_value), true),
         fields,
         errors,
@@ -853,6 +884,7 @@ pub async fn create(
     let estimate = errors.check("estimate_days", estimate(&fields.estimate_days));
     let owner = errors.check("owner_id", forms::opt_id(&fields.owner_id));
     let release = errors.check("release_id", forms::opt_id(&fields.release_id));
+    let milestone = errors.check("milestone_id", forms::opt_id(&fields.milestone_id));
     let status = if fields.status.is_empty() {
         Some("todo")
     } else {
@@ -878,18 +910,20 @@ pub async fn create(
             Some(estimate),
             Some(owner),
             Some(release),
+            Some(milestone),
             Some(status),
             Some(committed),
             Some(internal),
             Some(color),
         ) = (
-            title, story, pap, estimate, owner, release, status, committed, internal, color,
+            title, story, pap, estimate, owner, release, milestone, status, committed, internal,
+            color,
         )
     {
         let mut tx = state.pool.begin().await?;
         let id: i64 = sqlx::query_scalar(
-            "insert into deliverables (title, jira_key, pap_key, estimate_days, owner_id, release_id, status, delivered_on, color)
-             values ($1, $2, $3, $4::text::numeric, $5, $6, $7, case when $7 = 'delivered' then current_date end, $8)
+            "insert into deliverables (title, jira_key, pap_key, estimate_days, owner_id, release_id, status, delivered_on, color, milestone_id)
+             values ($1, $2, $3, $4::text::numeric, $5, $6, $7, case when $7 = 'delivered' then current_date end, $8, $9)
              returning id",
         )
         .bind(title)
@@ -900,6 +934,7 @@ pub async fn create(
         .bind(release)
         .bind(status)
         .bind(color)
+        .bind(milestone)
         .fetch_one(&mut *tx)
         .await?;
         for (field, date) in [
@@ -934,7 +969,7 @@ pub async fn create(
 async fn edit_fields(state: &AppState, id: i64) -> Result<DeliverableFields, AppError> {
     let record: Option<EditRecord> = sqlx::query_as(
         "select title, jira_key, pap_key, estimate_days::float8 as estimate_days, owner_id,
-            release_id, color
+            release_id, milestone_id, color
          from deliverables where id = $1",
     )
     .bind(id)
@@ -955,6 +990,10 @@ async fn edit_fields(state: &AppState, id: i64) -> Result<DeliverableFields, App
             .unwrap_or_default(),
         release_id: record
             .release_id
+            .map(|value| value.to_string())
+            .unwrap_or_default(),
+        milestone_id: record
+            .milestone_id
             .map(|value| value.to_string())
             .unwrap_or_default(),
         color: record.color.unwrap_or_default(),
@@ -1009,6 +1048,7 @@ pub async fn update(
     let estimate = errors.check("estimate_days", estimate(&fields.estimate_days));
     let owner = errors.check("owner_id", forms::opt_id(&fields.owner_id));
     let release = errors.check("release_id", forms::opt_id(&fields.release_id));
+    let milestone = errors.check("milestone_id", forms::opt_id(&fields.milestone_id));
     let color = errors.check("color", forms::opt_color(&fields.color));
     if let (
         Some(title),
@@ -1017,13 +1057,15 @@ pub async fn update(
         Some(estimate),
         Some(owner),
         Some(release),
+        Some(milestone),
         Some(color),
-    ) = (title, story, pap, estimate, owner, release, color)
-    {
+    ) = (
+        title, story, pap, estimate, owner, release, milestone, color,
+    ) {
         sqlx::query(
             "update deliverables
              set title = $2, jira_key = $3, pap_key = $4, estimate_days = $5::text::numeric,
-                 owner_id = $6, release_id = $7, color = $8
+                 owner_id = $6, release_id = $7, color = $8, milestone_id = $9
              where id = $1",
         )
         .bind(id)
@@ -1034,6 +1076,7 @@ pub async fn update(
         .bind(owner)
         .bind(release)
         .bind(color)
+        .bind(milestone)
         .execute(&state.pool)
         .await?;
         return Ok(ui::saved(htmx, "Entregable actualizado", &detail_href(id)));
@@ -1413,12 +1456,13 @@ pub async fn detail(
 ) -> Result<DetailPage, AppError> {
     let record: Option<DetailRecord> = sqlx::query_as(
         "select d.title, d.jira_key, d.pap_key, d.release_id, r.name as release,
-            d.owner_id, u.name as owner, d.estimate_days::float8 as estimate_days,
+            d.milestone_id, m.title as milestone, d.owner_id, u.name as owner, d.estimate_days::float8 as estimate_days,
             d.committed_date, d.internal_date, committed_original(d.id) as original_committed,
             d.delivered_on, d.status
          from deliverables d
          left join users u on u.id = d.owner_id
          left join releases r on r.id = d.release_id
+         left join milestones m on m.id = d.milestone_id
          where d.id = $1",
     )
     .bind(id)
@@ -1452,6 +1496,11 @@ pub async fn detail(
             .estimate_days
             .map(|value| crate::absences::round2(value).to_string()),
         release: record.release_id.zip(record.release),
+        milestone: if is_dev {
+            None
+        } else {
+            record.milestone_id.zip(record.milestone)
+        },
         is_tl,
         can_propose: user.role == Role::Dev && is_owner,
         can_set_status: (is_tl || (user.role == Role::Dev && is_owner)),

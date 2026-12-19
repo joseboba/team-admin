@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ row.title }} · Portal de equipo{% endblock %}
+{% block content %}
+<div id="zone">
+<div class="page-head">
+    <div>
+        <h1>{{ row.title }}</h1>
+        <p>{{ product }}{% if let Some(code) = row.epic %} <span class="chip is-neutral">{{ code }}</span>{% endif %}{% if row.approximate %} <span class="chip is-neutral">Aproximada</span>{% endif %}</p>
+    </div>
+    <div class="actions">
+        <a class="btn is-quiet" href="/roadmap">Volver al roadmap</a>
+        {% if is_tl %}
+        <a class="btn" href="/roadmap/milestones/{{ row.id }}/edit" data-dialog>{% include "icons/edit.html" %}Editar</a>
+        <a class="btn is-danger" href="/roadmap/milestones/{{ row.id }}/delete" data-dialog>{% include "icons/delete.html" %}Eliminar</a>
+        {% endif %}
+    </div>
+</div>
+<div class="stats">
+    <div class="stat"><b>{% let status = row.status %}{% include "roadmap/_status.html" %}</b>Estado{% if let Some(note) = status.note %} · {{ note }}{% endif %}</div>
+    <div class="stat"><b>{% if let Some(day) = row.start %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</b>Inicio</div>
+    <div class="stat"><b>{% if let Some(day) = row.dev_end %}{% if let Some(previous) = row.previous %}<s>{{ previous }}</s> {% endif %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</b>Fin de desarrollo</div>
+    <div class="stat"><b>{% if let Some(day) = row.qa_end %}{{ day }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</b>Fin de QA</div>
+</div>
+{% if let Some(text) = description %}<p class="hint">{{ text }}</p>{% endif %}
+<section class="section">
+    <h2>Entregables enlazados</h2>
+    {% if items.is_empty() %}
+    <div class="empty">
+        <strong>Sin entregables</strong>
+        <p>Enlaza entregables a este hito desde su formulario de edición para ver el plan contra lo real.</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+        <table class="table stacked">
+            <thead>
+                <tr>
+                    <th scope="col">Entregable</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Responsable</th>
+                    <th scope="col">Interna</th>
+                    <th scope="col">Comprometida</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td class="primary" data-label="Entregable"><a href="/deliverables/{{ item.id }}">{{ item.title }}</a>{% if let Some(key) = item.story %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
+                    <td data-label="Estado"><span class="chip {{ item.status_tone }}">{{ item.status_label }}</span></td>
+                    <td data-label="Responsable">{% if let Some(owner) = item.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
+                    <td class="nowrap" data-label="Interna">{% let cell = item.internal %}{% include "deliverables/_date.html" %}</td>
+                    <td class="nowrap" data-label="Comprometida">{% let cell = item.committed %}{% include "deliverables/_date.html" %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+</div>
+{% endblock %}
