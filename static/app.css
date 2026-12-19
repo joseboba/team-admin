@@ -106,18 +106,20 @@ small { color: var(--text-muted); }
     display: flex;
     flex-direction: column;
     gap: 2px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
     background: var(--bg-deep);
     transition: width 300ms var(--ease), box-shadow 300ms var(--ease);
 }
 
-.rail.open { width: var(--rail-open); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35); overflow-y: auto; }
+.rail.open { width: var(--rail-open); box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35); }
 .shell.pinned .rail { box-shadow: none; }
 
 .rail::after { content: ""; position: fixed; top: 0; bottom: 0; left: var(--rail-closed); width: 28px; pointer-events: none; }
 .rail.open::after { left: var(--rail-open); }
 
-.rail-top { display: flex; align-items: center; gap: 8px; height: 48px; margin-bottom: 0.875rem; flex: none; }
+.rail-top { display: flex; align-items: center; gap: 8px; height: 48px; margin-bottom: 0.5rem; flex: none; }
 
 .logo {
     flex: none;
@@ -196,7 +198,7 @@ small { color: var(--text-muted); }
     font-weight: 700;
 }
 
-.session { border-top: 1px solid var(--line); padding-top: 0.75rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 2px; flex: none; }
+.session { border-top: 1px solid var(--line); padding-top: 0.5rem; margin-top: 0.25rem; display: flex; flex-direction: column; gap: 2px; flex: none; }
 .session form { margin: 0; }
 .session .who { display: flex; align-items: center; gap: 18px; height: 48px; padding: 0 4px; color: var(--text-strong); font-weight: 600; white-space: nowrap; }
 .session .who .avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-high); color: var(--text-strong); font-size: 0.8125rem; font-weight: 700; }
