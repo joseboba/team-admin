@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Portal de equipo{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>{{ title }}</h1>
+        <p>{% if let Some(key) = jira_key %}<span class="chip is-neutral">{{ key }}</span> {% endif %}<span class="chip {{ status_tone }}">{{ status_label }}</span></p>
+    </div>
+    <div class="actions">
+        <a class="btn is-quiet" href="/deliverables">Volver a entregables</a>
+        {% if is_tl %}<a class="btn" href="/deliverables/{{ id }}/edit">Editar</a>{% endif %}
+    </div>
+</div>
+<div class="stats">
+    <div class="stat"><b>{% let cell = committed %}{% include "deliverables/_date.html" %}</b>Fecha comprometida</div>
+    <div class="stat"><b>{% let cell = internal %}{% include "deliverables/_date.html" %}</b>Fecha interna</div>
+    <div class="stat"><b>{% if let Some(value) = estimate %}{{ value }} d{% else %}<span class="is-inactive">Sin estimar</span>{% endif %}</b>Estimación</div>
+    <div class="stat"><b>{% if let Some(day) = delivered %}{{ day }}{% else %}<span class="is-inactive">Pendiente</span>{% endif %}</b>Entrega</div>
+</div>
+<section class="section">
+    <h2>Datos</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <tbody>
+                <tr><th scope="row">Responsable</th><td>{% if let Some(owner) = owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td></tr>
+                <tr><th scope="row">Release</th><td>{% if let Some((release_id, name)) = release %}<a href="/releases/{{ release_id }}">{{ name }}</a>{% else %}<span class="is-inactive">Sin release</span>{% endif %}</td></tr>
+                <tr><th scope="row">Clave PAP</th><td>{% if let Some(pap) = pap_key %}{{ pap }}{% else %}<span class="is-inactive">Sin PAP</span>{% endif %}</td></tr>
+                {% if let Some(key) = jira_key %}
+                <tr><th scope="row">Jira</th><td>{{ key }}{% if let Some(status) = jira_status %} · {{ status }}{% endif %}{% if let Some(parent) = jira_parent %} · épica {{ parent }}{% endif %}</td></tr>
+                <tr><th scope="row">Vencimiento en Jira</th><td>{% if let Some(due) = jira_due %}{{ due }}{% else %}<span class="is-inactive">Jira sin fecha</span>{% endif %}</td></tr>
+                <tr><th scope="row">Última sincronización</th><td>{% if let Some(day) = jira_synced %}{{ day }}{% else %}<span class="is-inactive">Aún no sincronizado</span>{% endif %}</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% if !requests.is_empty() %}
+<section class="section">
+    <h2>Solicitudes pendientes</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cambio</th>
+                    <th scope="col">Origen</th>
+                    <th scope="col">Motivo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for request in requests %}
+                <tr>
+                    <td class="primary">{{ request.field_label }}</td>
+                    <td>{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
+                    <td>{% if request.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = request.requester %}{{ name }}{% endif %}{% endif %}</td>
+                    <td>{{ request.note }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% if can_set_status %}
+<section class="section">
+    <h2>Estado</h2>
+    <form method="post" action="/deliverables/{{ id }}/status" class="form-inline">
+        <div class="field">
+            <label for="status">Estado</label>
+            <select id="status" name="status">
+                {% for option in statuses %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn is-quiet">Guardar estado</button>
+    </form>
+</section>
+{% endif %}
+{% if is_tl || can_propose %}
+<section class="section">
+    <h2>{% if is_tl %}Cambiar una fecha{% else %}Proponer un cambio de fecha{% endif %}</h2>
+    <form method="post" action="/deliverables/{{ id }}/{% if is_tl %}dates{% else %}date-requests{% endif %}" class="form is-wide">
+        <div class="form-grid">
+            <div class="field">
+                <label for="field">Fecha</label>
+                <select id="field" name="field">
+                    {% for option in field_choices %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="new_date">Nueva fecha</label>
+                <input id="new_date" name="new_date" type="date" required>
+            </div>
+            <div class="field">
+                <label for="reason_category">Categoría del motivo</label>
+                <select id="reason_category" name="reason_category">
+                    {% for option in categories %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="field">
+            <label for="reason_note">Nota</label>
+            <input id="reason_note" name="reason_note" type="text" maxlength="1000">
+            <p class="hint">La nota es obligatoria al cambiar una fecha que ya existe. Una fecha vacía se registra como inicial.</p>
+        </div>
+        <div class="actions"><button type="submit" class="btn">{% if is_tl %}Cambiar fecha{% else %}Enviar propuesta{% endif %}</button></div>
+    </form>
+</section>
+{% endif %}
+<section class="section">
+    <h2>Historial de fechas</h2>
+    {% if history.is_empty() %}
+    <div class="empty">
+        <strong>Sin cambios registrados</strong>
+        <p>Cada fecha que se fije o se mueva quedará anotada aquí.</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Registro</th>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cambio</th>
+                    <th scope="col">Motivo</th>
+                    <th scope="col">Por</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in history %}
+                <tr>
+                    <td>{{ row.when }}</td>
+                    <td class="primary">{{ row.field_label }}</td>
+                    <td>{% if let Some(old) = row.old %}<s>{{ old }}</s> {% endif %}{{ row.new }}</td>
+                    <td>{{ row.category }}{% if let Some(note) = row.note %} · {{ note }}{% endif %}</td>
+                    <td>{{ row.author }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

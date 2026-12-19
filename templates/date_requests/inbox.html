@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Cambios de fecha · Portal de equipo{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Cambios de fecha por aprobar</h1><p>Propuestas del equipo y fechas de vencimiento que cambiaron en Jira.</p></div></div>
+{% if rows.is_empty() %}
+<div class="empty">
+    <strong>Bandeja al día</strong>
+    <p>No hay cambios de fecha por resolver. Las propuestas nuevas aparecerán aquí.</p>
+</div>
+{% else %}
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Entregable</th>
+                <th scope="col">Fecha</th>
+                <th scope="col">Cambio</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Categoría</th>
+                <th scope="col">Nota</th>
+                <th scope="col">Nueva interna</th>
+                <th scope="col"><span class="visually-hidden">Acciones</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
+                <td>{{ row.field_label }}</td>
+                <td>{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
+                <td>{% if row.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = row.requester %}{{ name }}{% endif %}{% endif %}<br><small class="hint">{{ row.created }}</small></td>
+                <td>
+                    <select form="approve-{{ row.id }}" name="reason_category" aria-label="Categoría del motivo">
+                        {% for option in row.categories %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+                    </select>
+                </td>
+                <td><input form="approve-{{ row.id }}" name="reason_note" type="text" value="{{ row.note }}" maxlength="1000" aria-label="Nota del motivo"></td>
+                <td>{% if row.is_committed %}<input form="approve-{{ row.id }}" name="internal_date" type="date" aria-label="Nueva fecha interna">{% endif %}</td>
+                <td>
+                    <form id="approve-{{ row.id }}" method="post" action="/date-requests/{{ row.id }}/approve"></form>
+                    <form id="dismiss-{{ row.id }}" method="post" action="/date-requests/{{ row.id }}/dismiss"></form>
+                    <div class="row-actions">
+                        <button type="submit" class="btn is-small" form="approve-{{ row.id }}">Aprobar</button>
+                        <button type="submit" class="btn is-small is-danger" form="dismiss-{{ row.id }}">Descartar</button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% if rows.is_empty() %}
+<div class="empty">
+    <strong>Sin entregables</strong>
+    <p>No hay entregables con estos filtros. Cuando se creen o se sincronicen desde Jira, aparecerán aquí.</p>
+</div>
+{% else %}
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Entregable</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Responsable</th>
+                <th scope="col">Release</th>
+                <th scope="col">Comprometida</th>
+                <th scope="col">Interna</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="primary"><a href="/deliverables/{{ row.id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
+                <td><span class="chip {{ row.status_tone }}">{{ row.status_label }}</span></td>
+                <td>{% if let Some(owner) = row.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
+                <td>{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
+                <td>{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
+                <td>{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}

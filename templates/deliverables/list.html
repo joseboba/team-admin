@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Entregables · Portal de equipo{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div><h1>Entregables</h1><p>Lo que el equipo debe entregar, con su fecha comprometida y la interna.</p></div>
+    <div class="actions">{% if is_tl %}<a class="btn" href="/deliverables/new">Nuevo entregable</a>{% endif %}</div>
+</div>
+<form method="get" action="/deliverables" class="form-inline" hx-get="/deliverables" hx-trigger="change" hx-target="#deliverables-table" hx-push-url="true">
+    <div class="field">
+        <label for="owner">Responsable</label>
+        <select id="owner" name="owner">
+            <option value="">Todos</option>
+            {% for option in owners %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="release">Release</label>
+        <select id="release" name="release">
+            <option value="">Todos</option>
+            {% for option in releases %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="field">
+        <label for="status">Estado</label>
+        <select id="status" name="status">
+            <option value="">Todos</option>
+            {% for option in statuses %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="btn is-quiet">Filtrar</button>
+</form>
+<section class="section" id="deliverables-table">
+    {% include "deliverables/_table.html" %}
+</section>
+{% endblock %}

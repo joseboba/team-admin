@@ -9,10 +9,11 @@ askama = "0.16"
 askama_web = { version = "0.16", features = ["axum-0.8"] }
 axum = "0.8"
 rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "migrate", "time"] }
 time = { version = "0.3", features = ["macros", "formatting", "parsing"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.7", features = ["trace", "set-header"] }
 tower-sessions = { version = "0.15", default-features = false, features = ["axum-core"] }
 tower-sessions-sqlx-store = { version = "0.16", features = ["postgres"] }

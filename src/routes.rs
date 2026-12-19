@@ -6,7 +6,9 @@ use tower_sessions::cookie::SameSite;
 use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::state::AppState;
-use crate::{absences, assets, auth, health, holidays, home, security, users};
+use crate::{
+    absences, assets, auth, deliverables, health, holidays, home, releases, security, users,
+};
 
 pub fn build_router(state: AppState) -> Router {
     let sessions = SessionManagerLayer::new(state.session_store.clone())
@@ -61,6 +63,39 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/countries",
             get(holidays::countries_list).post(holidays::country_create),
+        )
+        .route(
+            "/deliverables",
+            get(deliverables::list).post(deliverables::create),
+        )
+        .route("/deliverables/new", get(deliverables::new_form))
+        .route(
+            "/deliverables/{id}",
+            get(deliverables::detail).post(deliverables::update),
+        )
+        .route("/deliverables/{id}/edit", get(deliverables::edit_form))
+        .route(
+            "/deliverables/{id}/status",
+            post(deliverables::update_status),
+        )
+        .route("/deliverables/{id}/dates", post(deliverables::change_dates))
+        .route(
+            "/deliverables/{id}/date-requests",
+            post(deliverables::create_request),
+        )
+        .route("/date-requests", get(deliverables::requests_inbox))
+        .route(
+            "/date-requests/{id}/approve",
+            post(deliverables::approve_request),
+        )
+        .route(
+            "/date-requests/{id}/dismiss",
+            post(deliverables::dismiss_request),
+        )
+        .route("/releases", get(releases::list).post(releases::create))
+        .route(
+            "/releases/{id}",
+            get(releases::detail).post(releases::update),
         )
         .layer(from_fn_with_state(
             state.clone(),

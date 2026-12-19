@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Releases · Portal de equipo{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Releases</h1><p>Versiones con la fecha objetivo y el avance de sus entregables.</p></div></div>
+{% if rows.is_empty() %}
+<div class="empty">
+    <strong>Sin releases</strong>
+    <p>{% if is_tl %}Crea el primero con el formulario de abajo o espera la sincronización con Jira.{% else %}Aparecerán aquí cuando el líder técnico los cree o se sincronicen desde Jira.{% endif %}</p>
+</div>
+{% else %}
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Release</th>
+                <th scope="col">Objetivo</th>
+                <th scope="col">Estado</th>
+                <th scope="col" class="num">Entregables</th>
+                <th scope="col" class="num">Abiertos</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="primary"><a href="/releases/{{ row.id }}">{{ row.name }}</a>{% if row.from_jira %} <span class="chip is-neutral">Jira</span>{% endif %}</td>
+                <td>{% if let Some(target) = row.target %}{{ target }}{% else %}<span class="is-inactive">Sin fecha</span>{% endif %}</td>
+                <td>{% if let Some(released) = row.released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}</td>
+                <td class="num">{{ row.total }}</td>
+                <td class="num">{{ row.open }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% if is_tl %}
+<section class="section">
+    <h2>Nuevo release</h2>
+    <form method="post" action="/releases" class="form">
+        <div class="form-grid">
+            <div class="field">
+                <label for="name">Nombre</label>
+                <input id="name" name="name" type="text" maxlength="120" required>
+            </div>
+            <div class="field">
+                <label for="target_date">Fecha objetivo</label>
+                <input id="target_date" name="target_date" type="date">
+            </div>
+        </div>
+        <div class="actions"><button type="submit" class="btn">Crear release</button></div>
+    </form>
+</section>
+{% endif %}
+{% endblock %}

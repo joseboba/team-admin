@@ -20,13 +20,21 @@
                 <a href="/"{% if nav.at("/") %} aria-current="page"{% endif %}>Inicio</a>
                 <a href="/absences/calendar"{% if nav.at("/absences/calendar") %} aria-current="page"{% endif %}>Calendario</a>
                 <a href="/holidays"{% if nav.at("/holidays") %} aria-current="page"{% endif %}>Festivos</a>
+                <a href="/deliverables"{% if nav.at("/deliverables") %} aria-current="page"{% endif %}>Entregables</a>
+                <a href="/releases"{% if nav.at("/releases") %} aria-current="page"{% endif %}>Releases</a>
             </div>
             <div class="nav-group">
                 <h3>Ausencias</h3>
                 {% if nav.can_request %}<a href="/absences"{% if nav.at("/absences") %} aria-current="page"{% endif %}>Mis ausencias</a>{% endif %}
-                {% if nav.is_tl %}<a href="/absences/inbox"{% if nav.at("/absences/inbox") %} aria-current="page"{% endif %}>Bandeja</a>{% endif %}
                 {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances"{% if nav.at("/absences/balances") %} aria-current="page"{% endif %}>Saldos</a>{% endif %}
             </div>
+            {% if nav.is_tl %}
+            <div class="nav-group">
+                <h3>Aprobaciones</h3>
+                <a href="/absences/inbox"{% if nav.at("/absences/inbox") %} aria-current="page"{% endif %}>Ausencias</a>
+                <a href="/date-requests"{% if nav.at("/date-requests") %} aria-current="page"{% endif %}>Cambios de fecha</a>
+            </div>
+            {% endif %}
             {% if nav.is_tl %}
             <div class="nav-group">
                 <h3>Administración</h3>

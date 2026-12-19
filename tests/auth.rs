@@ -8,6 +8,7 @@ use sqlx::PgPool;
 const ALL: &[Role] = &[Role::Tl, Role::Manager, Role::Dev];
 const TL: &[Role] = &[Role::Tl];
 const TL_DEV: &[Role] = &[Role::Tl, Role::Dev];
+const DEV: &[Role] = &[Role::Dev];
 const TL_MANAGER: &[Role] = &[Role::Tl, Role::Manager];
 
 const ROUTES: &[(Method, &str, &[Role])] = &[
@@ -41,6 +42,22 @@ const ROUTES: &[(Method, &str, &[Role])] = &[
     (Method::POST, "/admin/holidays/review", TL),
     (Method::GET, "/admin/countries", TL),
     (Method::POST, "/admin/countries", TL),
+    (Method::GET, "/deliverables", ALL),
+    (Method::GET, "/deliverables/new", TL),
+    (Method::POST, "/deliverables", TL),
+    (Method::GET, "/deliverables/999999", ALL),
+    (Method::GET, "/deliverables/999999/edit", TL),
+    (Method::POST, "/deliverables/999999", TL),
+    (Method::POST, "/deliverables/999999/status", TL_DEV),
+    (Method::POST, "/deliverables/999999/dates", TL),
+    (Method::POST, "/deliverables/999999/date-requests", DEV),
+    (Method::GET, "/date-requests", TL),
+    (Method::POST, "/date-requests/999999/approve", TL),
+    (Method::POST, "/date-requests/999999/dismiss", TL),
+    (Method::GET, "/releases", ALL),
+    (Method::POST, "/releases", TL),
+    (Method::GET, "/releases/999999", ALL),
+    (Method::POST, "/releases/999999", TL),
 ];
 
 #[sqlx::test(migrations = "./migrations")]

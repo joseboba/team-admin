@@ -41,6 +41,38 @@ pub fn parse_date(value: &str) -> Result<Date, AppError> {
         .map_err(|_| AppError::Validation("La fecha no es válida, usa AAAA-MM-DD".to_string()))
 }
 
+pub fn opt_date(value: &str) -> Result<Option<Date>, AppError> {
+    if value.trim().is_empty() {
+        Ok(None)
+    } else {
+        parse_date(value).map(Some)
+    }
+}
+
+pub fn opt_id(value: &str) -> Result<Option<i64>, AppError> {
+    if value.trim().is_empty() {
+        return Ok(None);
+    }
+    value
+        .trim()
+        .parse::<i64>()
+        .map(Some)
+        .map_err(|_| AppError::Validation("El identificador no es válido".to_string()))
+}
+
+pub fn is_issue_key(value: &str) -> bool {
+    let Some((project, number)) = value.split_once('-') else {
+        return false;
+    };
+    project.len() >= 2
+        && project.starts_with(|c: char| c.is_ascii_uppercase())
+        && project
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && !number.is_empty()
+        && number.chars().all(|c| c.is_ascii_digit())
+}
+
 pub fn parse_amount(value: &str, label: &str, max: f64) -> Result<f64, AppError> {
     value
         .trim()

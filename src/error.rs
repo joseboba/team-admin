@@ -97,6 +97,15 @@ impl From<sqlx::Error> for AppError {
                 Some("absence_types_code_key") => {
                     return AppError::Validation("Ya existe un tipo con ese código".to_string());
                 }
+                Some("date_change_requests_one_pending") => {
+                    return AppError::Validation("Ya hay una propuesta pendiente".to_string());
+                }
+                Some("deliverables_owner_id_fkey") => {
+                    return AppError::Validation("El responsable no es válido".to_string());
+                }
+                Some("deliverables_release_id_fkey") => {
+                    return AppError::Validation("El release no es válido".to_string());
+                }
                 Some("absence_quotas_user_id_fkey") => {
                     return AppError::Validation("La persona no existe".to_string());
                 }
