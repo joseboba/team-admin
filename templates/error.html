@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · Portal de equipo{% endblock %}
 {% block content %}
-<h1>{{ status }} · {{ title }}</h1>
-<p>{{ message }}</p>
-<p><a href="/">Volver al inicio</a></p>
+<p>{{ status }} · {{ title }}</p>
+<div class="error" role="alert">{{ message }}</div>
+<a class="btn is-quiet" href="/">Volver al inicio</a>
 {% endblock %}

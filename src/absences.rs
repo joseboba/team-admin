@@ -21,6 +21,15 @@ pub struct AbsenceLine {
     pub type_name: String,
     pub period: String,
     pub status_label: &'static str,
+    pub tone: &'static str,
+    pub note: Option<String>,
+}
+
+pub struct WeekLine {
+    pub when: String,
+    pub person: String,
+    pub type_name: String,
+    pub period: String,
     pub note: Option<String>,
 }
 
@@ -44,6 +53,7 @@ pub struct MineRow {
     type_name: String,
     period: String,
     status_label: &'static str,
+    tone: &'static str,
     note: String,
     cancellable: bool,
 }
@@ -55,6 +65,7 @@ pub struct InboxRow {
     period: String,
     amount: String,
     status_label: &'static str,
+    tone: &'static str,
     pending: bool,
     note: Option<String>,
     quota: String,
@@ -283,7 +294,16 @@ fn status_label(status: &str) -> &'static str {
     }
 }
 
-fn round2(value: f64) -> f64 {
+fn status_tone(status: &str) -> &'static str {
+    match status {
+        "pending" => "is-amber",
+        "approved" => "is-green",
+        "rejected" => "is-red",
+        _ => "is-neutral",
+    }
+}
+
+pub fn round2(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
@@ -393,6 +413,7 @@ pub async fn mine(
                 record.hours,
             ),
             status_label: status_label(&record.status),
+            tone: status_tone(&record.status),
             cancellable: record.status == "pending",
             note: record.note.unwrap_or_default(),
             type_name: record.type_name,
@@ -504,21 +525,21 @@ fn grid_cell(day: Date, absences: &[&CalendarRecord], holiday: Option<&String>) 
             record.type_name.chars().take(1).collect()
         };
         return Cell {
-            class: if pending { "pending-cell" } else { "absent" },
+            class: if pending { "is-amber" } else { "is-teal" },
             text,
             title: format!("{} · {}", record.type_name, status_label(&record.status)),
         };
     }
     if let Some(name) = holiday {
         return Cell {
-            class: "holiday",
+            class: "is-neutral",
             text: "F".to_string(),
             title: name.clone(),
         };
     }
     Cell {
         class: if calendar::is_weekend(day) {
-            "weekend"
+            "is-weekend"
         } else {
             ""
         },
@@ -600,6 +621,7 @@ pub async fn calendar_page(
                     record.hours,
                 ),
                 status_label: status_label(&record.status),
+                tone: status_tone(&record.status),
                 note: record.note,
                 type_name: record.type_name,
             })
@@ -613,10 +635,7 @@ pub async fn calendar_page(
     })
 }
 
-pub async fn week_absences(
-    pool: &PgPool,
-    viewer: &CurrentUser,
-) -> Result<Vec<AbsenceLine>, AppError> {
+pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<WeekLine>, AppError> {
     let records: Vec<WeekRecord> = sqlx::query_as(
         "select u.name as person, t.name as type_name, a.unit, a.start_date, a.end_date,
             a.hours::float8 as hours,
@@ -635,14 +654,14 @@ pub async fn week_absences(
     .await?;
     Ok(records
         .into_iter()
-        .map(|record| AbsenceLine {
+        .map(|record| WeekLine {
+            when: calendar::short_date(record.start_date),
             period: period_text(
                 &record.unit,
                 record.start_date,
                 record.end_date,
                 record.hours,
             ),
-            status_label: status_label("approved"),
             person: record.person,
             type_name: record.type_name,
             note: record.note,
@@ -723,6 +742,7 @@ async fn inbox_rows(
             ),
             amount: quantity(&record.unit, record.amount),
             status_label: status_label(&record.status),
+            tone: status_tone(&record.status),
             pending: record.status == "pending",
             quota: record.quota.map_or("Sin cupo".to_string(), |quota| {
                 quantity(&record.unit, quota)

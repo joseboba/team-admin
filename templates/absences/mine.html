@@ -1,53 +1,82 @@
 {% extends "base.html" %}
 {% block title %}Mis ausencias · Portal de equipo{% endblock %}
 {% block content %}
-<h1>Mis ausencias</h1>
-<section class="card">
+<div class="page-head"><div><h1>Mis ausencias</h1><p>Tus saldos, tus solicitudes y un formulario para pedir una nueva.</p></div></div>
+<section class="section">
     <h2>Saldos</h2>
     {% include "absences/_balances.html" %}
 </section>
-<form method="post" action="/absences" class="card form">
+<section class="section">
     <h2>Solicitar</h2>
-    <label for="absence_type_id">Tipo</label>
-    <select id="absence_type_id" name="absence_type_id">
-        {% for option in types %}<option value="{{ option.id }}">{{ option.name }} ({{ option.unit_label }})</option>{% endfor %}
-    </select>
-    <label for="start_date">Desde</label>
-    <input id="start_date" name="start_date" type="date" required>
-    <label for="end_date">Hasta</label>
-    <input id="end_date" name="end_date" type="date">
-    <label for="hours">Horas (solo para tipos por horas, máximo 8)</label>
-    <input id="hours" name="hours" type="text" inputmode="decimal">
-    <label for="note">Nota</label>
-    <input id="note" name="note" type="text" maxlength="500">
-    <button type="submit">Solicitar</button>
-</form>
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Tipo</th>
-            <th scope="col">Fechas</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Nota</th>
-            <th scope="col"><span class="visually-hidden">Acciones</span></th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in rows %}
-        <tr>
-            <td>{{ row.type_name }}</td>
-            <td>{{ row.period }}</td>
-            <td>{{ row.status_label }}</td>
-            <td>{{ row.note }}</td>
-            <td>
-                {% if row.cancellable %}
-                <form method="post" action="/absences/{{ row.id }}/cancel" class="inline">
-                    <button type="submit" class="danger">Cancelar</button>
-                </form>
-                {% endif %}
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+    <form method="post" action="/absences" class="form is-wide">
+        <div class="form-grid">
+            <div class="field">
+                <label for="absence_type_id">Tipo</label>
+                <select id="absence_type_id" name="absence_type_id">
+                    {% for option in types %}<option value="{{ option.id }}">{{ option.name }} ({{ option.unit_label }})</option>{% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label for="start_date">Desde</label>
+                <input id="start_date" name="start_date" type="date" required>
+            </div>
+            <div class="field">
+                <label for="end_date">Hasta</label>
+                <input id="end_date" name="end_date" type="date">
+            </div>
+            <div class="field">
+                <label for="hours">Horas</label>
+                <input id="hours" name="hours" type="text" inputmode="decimal">
+                <p class="hint">Solo para tipos por horas, máximo 8.</p>
+            </div>
+        </div>
+        <div class="field">
+            <label for="note">Nota</label>
+            <input id="note" name="note" type="text" maxlength="500">
+        </div>
+        <div class="actions"><button type="submit" class="btn">Solicitar</button></div>
+    </form>
+</section>
+<section class="section">
+    <h2>Historial</h2>
+    {% if rows.is_empty() %}
+    <div class="empty">
+        <strong>Aún no has solicitado ausencias</strong>
+        <p>Usa el formulario de arriba para pedir tu primera ausencia.</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Fechas</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Nota</th>
+                    <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr>
+                    <td class="primary">{{ row.type_name }}</td>
+                    <td>{{ row.period }}</td>
+                    <td><span class="chip {{ row.tone }}">{{ row.status_label }}</span></td>
+                    <td>{{ row.note }}</td>
+                    <td>
+                        {% if row.cancellable %}
+                        <div class="row-actions">
+                            <form method="post" action="/absences/{{ row.id }}/cancel">
+                                <button type="submit" class="btn is-small is-danger">Cancelar</button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
 {% endblock %}

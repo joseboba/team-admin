@@ -18,11 +18,14 @@ const MONTH_NAMES: [&str; 12] = [
     "diciembre",
 ];
 
+const MAX_MARKS: usize = 3;
+
 pub struct Month {
     pub first: Date,
     pub last: Date,
     pub key: String,
     pub label: String,
+    pub title: String,
     pub prev: String,
     pub next: String,
     pub numbers: Vec<u8>,
@@ -34,6 +37,19 @@ pub struct Cell {
     pub title: String,
 }
 
+pub struct Mark {
+    pub tone: &'static str,
+    pub text: String,
+}
+
+pub struct Day {
+    pub number: u8,
+    pub filler: bool,
+    pub weekend: bool,
+    pub today: bool,
+    pub marks: Vec<Mark>,
+}
+
 pub struct GridRow {
     pub label: String,
     pub cells: Vec<Cell>,
@@ -41,6 +57,25 @@ pub struct GridRow {
 
 pub fn month_key(date: Date) -> String {
     format!("{:04}-{:02}", date.year(), u8::from(date.month()))
+}
+
+pub fn short_date(date: Date) -> String {
+    format!(
+        "{:02} {}",
+        date.day(),
+        &MONTH_NAMES[usize::from(u8::from(date.month())) - 1][..3]
+    )
+}
+
+fn cap_marks(mut marks: Vec<Mark>) -> Vec<Mark> {
+    if marks.len() > MAX_MARKS {
+        let hidden = marks.split_off(MAX_MARKS);
+        marks.push(Mark {
+            tone: "is-neutral",
+            text: format!("+{} más", hidden.len()),
+        });
+    }
+    marks
 }
 
 pub fn is_weekend(date: Date) -> bool {
@@ -61,7 +96,14 @@ impl Month {
             .replace_day(first.month().length(first.year()))
             .map_err(invalid)?;
         let numbers = (1..=last.day()).collect();
+        let name = MONTH_NAMES[usize::from(u8::from(first.month())) - 1];
+        let mut initial = name.chars();
+        let capitalized: String = initial
+            .next()
+            .map(|letter| letter.to_uppercase().chain(initial).collect())
+            .unwrap_or_default();
         Ok(Month {
+            title: format!("{capitalized} {}", first.year()),
             first,
             last,
             key: month_key(first),
@@ -97,5 +139,24 @@ impl Month {
         self.numbers
             .iter()
             .filter_map(|day| self.first.replace_day(*day).ok())
+    }
+
+    pub fn layout(&self, today: Date, marks: impl Fn(Date) -> Vec<Mark>) -> Vec<Day> {
+        let offset = self.first.weekday().number_days_from_monday();
+        let fillers = (0..offset).map(|_| Day {
+            number: 0,
+            filler: true,
+            weekend: false,
+            today: false,
+            marks: Vec::new(),
+        });
+        let days = self.days().map(|date| Day {
+            number: date.day(),
+            filler: false,
+            weekend: is_weekend(date),
+            today: date == today,
+            marks: cap_marks(marks(date)),
+        });
+        fillers.chain(days).collect()
     }
 }

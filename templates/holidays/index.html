@@ -1,82 +1,110 @@
 {% extends "base.html" %}
 {% block title %}Festivos · Portal de equipo{% endblock %}
 {% block content %}
-<h1>Festivos por país</h1>
+<div class="page-head"><div><h1>Festivos por país</h1><p>Los días de descanso de cada país del equipo.</p></div></div>
 {% let path = "/holidays" %}
 {% include "calendar/_nav.html" %}
-{% include "calendar/_grid.html" %}
-<h2>Festivos del mes</h2>
-{% if entries.is_empty() %}
-<p class="hint">No hay festivos marcados este mes.</p>
-{% else %}
-<table>
-    <thead>
-        <tr>
-            <th scope="col">País</th>
-            <th scope="col">Día</th>
-            <th scope="col">Nombre</th>
-            {% if is_tl %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}
-        </tr>
-    </thead>
-    <tbody>
-        {% for entry in entries %}
-        <tr>
-            <td>{{ entry.country_code }}</td>
-            <td>{{ entry.day }}</td>
-            <td>{{ entry.name }}</td>
-            {% if is_tl %}
-            <td>
-                <form method="post" action="/admin/holidays/delete" class="inline">
-                    <input type="hidden" name="country_code" value="{{ entry.country_code }}">
-                    <input type="hidden" name="day" value="{{ entry.day }}">
-                    <button type="submit" class="danger">Quitar</button>
-                </form>
-            </td>
-            {% endif %}
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% endif %}
-<h2>Revisión del mes</h2>
-<table>
-    <thead>
-        <tr>
-            <th scope="col">País</th>
-            <th scope="col">Estado</th>
-            {% if is_tl %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}
-        </tr>
-    </thead>
-    <tbody>
-        {% for review in reviews %}
-        <tr>
-            <td>{{ review.code }} · {{ review.name }}</td>
-            <td>{% if review.reviewed %}Revisado por {{ review.reviewed_by }}{% else %}Sin revisar{% endif %}</td>
-            {% if is_tl %}
-            <td>
-                <form method="post" action="/admin/holidays/review" class="inline">
-                    <input type="hidden" name="country_code" value="{{ review.code }}">
-                    <input type="hidden" name="month" value="{{ month.key }}">
-                    <button type="submit">Marcar mes revisado</button>
-                </form>
-            </td>
-            {% endif %}
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+{% include "calendar/_month.html" %}
+<ul class="legend">
+    <li><span class="chip is-neutral">Festivo · código del país</span></li>
+</ul>
+<section class="section">
+    <h2>Festivos del mes</h2>
+    {% if entries.is_empty() %}
+    <div class="empty">
+        <strong>Sin festivos marcados</strong>
+        <p>{% if is_tl %}Marca los festivos de este mes con el formulario al final de la página.{% else %}El líder técnico aún no ha marcado festivos para este mes.{% endif %}</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">País</th>
+                    <th scope="col">Día</th>
+                    <th scope="col">Nombre</th>
+                    {% if is_tl %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in entries %}
+                <tr>
+                    <td><span class="chip is-neutral">{{ entry.country_code }}</span></td>
+                    <td>{{ entry.day }}</td>
+                    <td class="primary">{{ entry.name }}</td>
+                    {% if is_tl %}
+                    <td>
+                        <div class="row-actions">
+                            <form method="post" action="/admin/holidays/delete">
+                                <input type="hidden" name="country_code" value="{{ entry.country_code }}">
+                                <input type="hidden" name="day" value="{{ entry.day }}">
+                                <button type="submit" class="btn is-small is-danger">Quitar</button>
+                            </form>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+<section class="section">
+    <h2>Revisión del mes</h2>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">País</th>
+                    <th scope="col">Estado</th>
+                    {% if is_tl %}<th scope="col"><span class="visually-hidden">Acciones</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for review in reviews %}
+                <tr>
+                    <td class="primary">{{ review.code }} · {{ review.name }}</td>
+                    <td>{% if review.reviewed %}<span class="chip is-green">Revisado por {{ review.reviewed_by }}</span>{% else %}<span class="chip is-amber">Sin revisar</span>{% endif %}</td>
+                    {% if is_tl %}
+                    <td>
+                        <div class="row-actions">
+                            <form method="post" action="/admin/holidays/review">
+                                <input type="hidden" name="country_code" value="{{ review.code }}">
+                                <input type="hidden" name="month" value="{{ month.key }}">
+                                <button type="submit" class="btn is-quiet is-small">Marcar mes revisado</button>
+                            </form>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
 {% if is_tl %}
-<form method="post" action="/admin/holidays" class="card form">
+<section class="section">
     <h2>Marcar festivo</h2>
-    <label for="country_code">País</label>
-    <select id="country_code" name="country_code">
-        {% for country in countries %}<option value="{{ country.code }}">{{ country.name }}</option>{% endfor %}
-    </select>
-    <label for="day">Día</label>
-    <input id="day" name="day" type="date" required>
-    <label for="name">Nombre</label>
-    <input id="name" name="name" type="text" maxlength="120" required>
-    <button type="submit">Marcar festivo</button>
-</form>
+    <form method="post" action="/admin/holidays" class="form">
+        <div class="field">
+            <label for="country_code">País</label>
+            <select id="country_code" name="country_code">
+                {% for country in countries %}<option value="{{ country.code }}">{{ country.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-grid">
+            <div class="field">
+                <label for="day">Día</label>
+                <input id="day" name="day" type="date" required>
+            </div>
+            <div class="field">
+                <label for="name">Nombre</label>
+                <input id="name" name="name" type="text" maxlength="120" required>
+            </div>
+        </div>
+        <div class="actions"><button type="submit" class="btn">Marcar festivo</button></div>
+    </form>
+</section>
 {% endif %}
 {% endblock %}

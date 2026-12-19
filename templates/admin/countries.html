@@ -1,31 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Países · Portal de equipo{% endblock %}
 {% block content %}
-<h1>Países</h1>
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Código</th>
-            <th scope="col">Nombre</th>
-            <th scope="col">Usuarios activos</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in rows %}
-        <tr>
-            <td>{{ row.code }}</td>
-            <td>{{ row.name }}</td>
-            <td>{{ row.users }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-<form method="post" action="/admin/countries" class="card form">
+<div class="page-head"><div><h1>Países</h1><p>Cada país tiene su propio calendario de festivos.</p></div></div>
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Nombre</th>
+                <th scope="col" class="num">Usuarios activos</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="primary">{{ row.code }}</td>
+                <td>{{ row.name }}</td>
+                <td class="num">{{ row.users }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<section class="section">
     <h2>Nuevo país</h2>
-    <label for="code">Código de 2 letras</label>
-    <input id="code" name="code" type="text" maxlength="2" required>
-    <label for="name">Nombre</label>
-    <input id="name" name="name" type="text" maxlength="80" required>
-    <button type="submit">Agregar país</button>
-</form>
+    <form method="post" action="/admin/countries" class="form">
+        <div class="form-grid">
+            <div class="field">
+                <label for="code">Código de 2 letras</label>
+                <input id="code" name="code" type="text" maxlength="2" required>
+            </div>
+            <div class="field">
+                <label for="name">Nombre</label>
+                <input id="name" name="name" type="text" maxlength="80" required>
+            </div>
+        </div>
+        <div class="actions"><button type="submit" class="btn">Agregar país</button></div>
+    </form>
+</section>
 {% endblock %}

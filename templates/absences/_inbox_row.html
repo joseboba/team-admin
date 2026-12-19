@@ -1,15 +1,17 @@
 <tr>
-    <td>{{ row.person }}</td>
+    <td class="primary">{{ row.person }}</td>
     <td>{{ row.type_name }}</td>
     <td>{{ row.period }}</td>
-    <td>{{ row.amount }}</td>
+    <td class="num">{{ row.amount }}</td>
     <td>{{ row.quota }} · {{ row.used }} · {{ row.left_after }}</td>
     <td>{% if let Some(note) = row.note %}{{ note }}{% endif %}</td>
-    <td>{{ row.status_label }}</td>
+    <td><span class="chip {{ row.tone }}">{{ row.status_label }}</span></td>
     <td>
         {% if row.pending %}
-        <button type="button" hx-post="/absences/{{ row.id }}/approve" hx-target="closest tr" hx-swap="outerHTML">Aprobar</button>
-        <button type="button" class="danger" hx-post="/absences/{{ row.id }}/reject" hx-target="closest tr" hx-swap="outerHTML">Rechazar</button>
+        <div class="row-actions">
+            <button type="button" class="btn is-small" hx-post="/absences/{{ row.id }}/approve" hx-target="closest tr" hx-swap="outerHTML">Aprobar</button>
+            <button type="button" class="btn is-small is-danger" hx-post="/absences/{{ row.id }}/reject" hx-target="closest tr" hx-swap="outerHTML">Rechazar</button>
+        </div>
         {% endif %}
     </td>
 </tr>

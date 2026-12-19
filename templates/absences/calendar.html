@@ -1,36 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Calendario de ausencias · Portal de equipo{% endblock %}
 {% block content %}
-<h1>Calendario de ausencias</h1>
+<div class="page-head"><div><h1>Calendario de ausencias</h1><p>Quién falta cada día del mes, por persona.</p></div></div>
 {% let path = "/absences/calendar" %}
 {% include "calendar/_nav.html" %}
 {% include "calendar/_grid.html" %}
-<p class="hint">F: festivo del país de la persona. A, P, V…: inicial del tipo de ausencia. Las ausencias pendientes se marcan con otro color.</p>
-<h2>Detalle del mes</h2>
-{% if lines.is_empty() %}
-<p class="hint">No hay ausencias este mes.</p>
-{% else %}
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Persona</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Fechas</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Nota</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for line in lines %}
-        <tr>
-            <td>{{ line.person }}</td>
-            <td>{{ line.type_name }}</td>
-            <td>{{ line.period }}</td>
-            <td>{{ line.status_label }}</td>
-            <td>{% if let Some(note) = line.note %}{{ note }}{% endif %}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
-{% endif %}
+<ul class="legend">
+    <li><span class="chip is-teal">Ausencia aprobada</span></li>
+    <li><span class="chip is-amber">Pendiente de aprobar</span></li>
+    <li><span class="chip is-neutral">F · Festivo del país de la persona</span></li>
+</ul>
+<section class="section">
+    <h2>Detalle del mes</h2>
+    {% if lines.is_empty() %}
+    <div class="empty">
+        <strong>Sin ausencias este mes</strong>
+        <p>Cuando alguien solicite o tenga aprobada una ausencia, aparecerá aquí.</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Persona</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Fechas</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Nota</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for line in lines %}
+                <tr>
+                    <td class="primary">{{ line.person }}</td>
+                    <td>{{ line.type_name }}</td>
+                    <td>{{ line.period }}</td>
+                    <td><span class="chip {{ line.tone }}">{{ line.status_label }}</span></td>
+                    <td>{% if let Some(note) = line.note %}{{ note }}{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
 {% endblock %}

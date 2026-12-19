@@ -8,7 +8,7 @@ use sqlx::{FromRow, PgPool};
 use time::Date;
 
 use crate::auth::{AnyRole, Auth, Nav, TlOnly};
-use crate::calendar::{self, Cell, GridRow, Month};
+use crate::calendar::{self, Day, Mark, Month};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
@@ -38,7 +38,7 @@ pub struct HolidaysPage {
     nav: Option<Nav>,
     is_tl: bool,
     month: Month,
-    grid: Vec<GridRow>,
+    days: Vec<Day>,
     entries: Vec<HolidayEntry>,
     reviews: Vec<ReviewRow>,
     countries: Vec<CountryRow>,
@@ -149,40 +149,20 @@ pub async fn month_page(
     .fetch_all(&state.pool)
     .await?;
 
-    let grid = countries
-        .iter()
-        .map(|country| GridRow {
-            label: format!("{} · {}", country.code, country.name),
-            cells: month
-                .days()
-                .map(|day| {
-                    let holiday = records
-                        .iter()
-                        .find(|(code, date, _)| *code == country.code && *date == day);
-                    match holiday {
-                        Some((_, _, name)) => Cell {
-                            class: "holiday",
-                            text: "F".to_string(),
-                            title: name.clone(),
-                        },
-                        None => Cell {
-                            class: if calendar::is_weekend(day) {
-                                "weekend"
-                            } else {
-                                ""
-                            },
-                            text: String::new(),
-                            title: String::new(),
-                        },
-                    }
-                })
-                .collect(),
-        })
-        .collect();
+    let days = month.layout(today, |day| {
+        records
+            .iter()
+            .filter(|(_, date, _)| *date == day)
+            .map(|(code, _, name)| Mark {
+                tone: "is-neutral",
+                text: format!("{code} · {name}"),
+            })
+            .collect()
+    });
     Ok(HolidaysPage {
         nav: user.nav(),
         is_tl: user.role == crate::auth::Role::Tl,
-        grid,
+        days,
         entries: records
             .into_iter()
             .map(|(country_code, day, name)| HolidayEntry {

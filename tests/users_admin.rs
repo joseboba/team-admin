@@ -5,8 +5,8 @@ use common::{PASSWORD, body_text, get_as, location, login, post_form};
 use sqlx::PgPool;
 
 fn temp_password(html: &str) -> String {
-    let start = html.find("<code>").unwrap() + "<code>".len();
-    let end = html[start..].find("</code>").unwrap();
+    let start = html.find("class=\"secret\">").unwrap() + "class=\"secret\">".len();
+    let end = html[start..].find("</span>").unwrap();
     html[start..start + end].to_string()
 }
 
@@ -237,7 +237,7 @@ async fn changing_the_role_closes_the_session_and_applies_on_next_login(pool: Pg
     assert!(
         body_text(get_as(app.clone(), "/", &dev).await)
             .await
-            .contains("Inicio de desarrollo")
+            .contains("<small>Desarrollo</small>")
     );
 
     let response = post_form(
@@ -254,7 +254,7 @@ async fn changing_the_role_closes_the_session_and_applies_on_next_login(pool: Pg
 
     let fresh = login(app.clone(), "dev.a@test.local", PASSWORD).await;
     let home = body_text(get_as(app.clone(), "/", &fresh).await).await;
-    assert!(home.contains("Inicio de jefatura"));
+    assert!(home.contains("<small>Jefatura</small>"));
     assert_eq!(
         get_as(app, "/admin/users", &fresh).await.status(),
         StatusCode::FORBIDDEN

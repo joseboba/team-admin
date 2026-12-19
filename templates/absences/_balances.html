@@ -1,24 +1,26 @@
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Persona</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Cupo</th>
-            <th scope="col">Usado</th>
-            <th scope="col">Pendiente</th>
-            <th scope="col">Saldo</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in balances %}
-        <tr>
-            <td>{{ row.person }}</td>
-            <td>{{ row.type_name }}</td>
-            <td>{{ row.quota }}</td>
-            <td>{{ row.used }}</td>
-            <td>{{ row.pending }}</td>
-            <td>{{ row.left }}</td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Persona</th>
+                <th scope="col">Tipo</th>
+                <th scope="col" class="num">Cupo</th>
+                <th scope="col" class="num">Usado</th>
+                <th scope="col" class="num">Pendiente</th>
+                <th scope="col" class="num">Saldo</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in balances %}
+            <tr>
+                <td class="primary">{{ row.person }}</td>
+                <td>{{ row.type_name }}</td>
+                <td class="num">{{ row.quota }}</td>
+                <td class="num">{{ row.used }}</td>
+                <td class="num">{{ row.pending }}</td>
+                <td class="num">{{ row.left }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

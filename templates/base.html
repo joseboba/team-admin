@@ -9,34 +9,53 @@
     <script src="/static/htmx-2.0.11.min.js" defer></script>
 </head>
 <body>
-    <header class="topbar">
+{% if let Some(nav) = nav %}
+<div class="shell">
+    <aside class="rail">
         <a class="brand" href="/">Portal de equipo</a>
-        {% if let Some(nav) = nav %}
+        <input type="checkbox" id="menu" class="menu-check" aria-label="Mostrar menú">
+        <label for="menu" class="menu-toggle">Menú</label>
         <nav aria-label="Principal">
-            <a href="/">Inicio</a>
-            {% if nav.can_request %}<a href="/absences">Mis ausencias</a>{% endif %}
-            <a href="/absences/calendar">Calendario</a>
-            <a href="/holidays">Festivos</a>
-            {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances">Saldos</a>{% endif %}
+            <div class="nav-group">
+                <a href="/"{% if nav.at("/") %} aria-current="page"{% endif %}>Inicio</a>
+                <a href="/absences/calendar"{% if nav.at("/absences/calendar") %} aria-current="page"{% endif %}>Calendario</a>
+                <a href="/holidays"{% if nav.at("/holidays") %} aria-current="page"{% endif %}>Festivos</a>
+            </div>
+            <div class="nav-group">
+                <h3>Ausencias</h3>
+                {% if nav.can_request %}<a href="/absences"{% if nav.at("/absences") %} aria-current="page"{% endif %}>Mis ausencias</a>{% endif %}
+                {% if nav.is_tl %}<a href="/absences/inbox"{% if nav.at("/absences/inbox") %} aria-current="page"{% endif %}>Bandeja</a>{% endif %}
+                {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances"{% if nav.at("/absences/balances") %} aria-current="page"{% endif %}>Saldos</a>{% endif %}
+            </div>
             {% if nav.is_tl %}
-            <a href="/absences/inbox">Bandeja</a>
-            <a href="/admin/absence-types">Tipos</a>
-            <a href="/admin/quotas">Cupos</a>
-            <a href="/admin/countries">Países</a>
-            <a href="/admin/users">Usuarios</a>
+            <div class="nav-group">
+                <h3>Administración</h3>
+                <a href="/admin/users"{% if nav.at("/admin/users") %} aria-current="page"{% endif %}>Usuarios</a>
+                <a href="/admin/absence-types"{% if nav.at("/admin/absence-types") %} aria-current="page"{% endif %}>Tipos de ausencia</a>
+                <a href="/admin/quotas"{% if nav.at("/admin/quotas") %} aria-current="page"{% endif %}>Cupos</a>
+                <a href="/admin/countries"{% if nav.at("/admin/countries") %} aria-current="page"{% endif %}>Países</a>
+            </div>
             {% endif %}
-            <a href="/account/password">Contraseña</a>
         </nav>
         <div class="session">
-            <span>{{ nav.name }} · {{ nav.label }}</span>
-            <form method="post" action="/logout">
-                <button type="submit" class="link">Salir</button>
-            </form>
+            <div class="who">{{ nav.name }}<small>{{ nav.label }}</small></div>
+            <a class="link" href="/account/password"{% if nav.at("/account/password") %} aria-current="page"{% endif %}>Contraseña</a>
+            <form method="post" action="/logout"><button type="submit" class="link">Salir</button></form>
         </div>
-        {% endif %}
-    </header>
-    <main>
-        {% block content %}{% endblock %}
+    </aside>
+    <main class="content{% block main_class %}{% endblock %}">
+{% else %}
+<main class="login">
+    <div class="login-panel">
+        <a class="brand" href="/">Portal de equipo</a>
+{% endif %}
+{% block content %}{% endblock %}
+{% if nav.is_some() %}
     </main>
+</div>
+{% else %}
+    </div>
+</main>
+{% endif %}
 </body>
 </html>

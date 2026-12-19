@@ -59,10 +59,12 @@ pub struct CurrentUser {
     pub id: i64,
     pub name: String,
     pub role: Role,
+    pub path: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct Nav {
+    pub path: String,
     pub name: String,
     pub label: &'static str,
     pub is_tl: bool,
@@ -73,12 +75,20 @@ pub struct Nav {
 impl CurrentUser {
     pub fn nav(&self) -> Option<Nav> {
         Some(Nav {
+            path: self.path.clone(),
             name: self.name.clone(),
             label: self.role.label(),
             is_tl: self.role == Role::Tl,
             is_manager: self.role == Role::Manager,
             can_request: self.role != Role::Manager,
         })
+    }
+}
+
+impl Nav {
+    pub fn at(&self, href: &str) -> bool {
+        let exact_only = matches!(href, "/" | "/absences");
+        self.path == href || (!exact_only && self.path.starts_with(&format!("{href}/")))
     }
 }
 
@@ -180,7 +190,16 @@ where
         if !A::ROLES.contains(&role) {
             return Err(AppError::Forbidden.into_response());
         }
-        Ok(Auth(CurrentUser { id, name, role }, PhantomData))
+        let path = parts.uri.path().to_string();
+        Ok(Auth(
+            CurrentUser {
+                id,
+                name,
+                role,
+                path,
+            },
+            PhantomData,
+        ))
     }
 }
 

@@ -1,34 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Usuarios · Portal de equipo{% endblock %}
 {% block content %}
-<div class="heading">
-    <h1>Usuarios</h1>
-    <a class="button" href="/admin/users/new">Nuevo usuario</a>
+<div class="page-head">
+    <div><h1>Usuarios</h1><p>Personas con acceso al portal, su perfil y su país.</p></div>
+    <div class="actions"><a class="btn" href="/admin/users/new">Nuevo usuario</a></div>
 </div>
-<table>
-    <thead>
-        <tr>
-            <th scope="col">Nombre</th>
-            <th scope="col">Correo</th>
-            <th scope="col">Perfil</th>
-            <th scope="col">Especialidad</th>
-            <th scope="col">País</th>
-            <th scope="col">Estado</th>
-            <th scope="col"><span class="visually-hidden">Acciones</span></th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in rows %}
-        <tr>
-            <td>{{ row.name }}</td>
-            <td>{{ row.email }}</td>
-            <td>{{ row.role_label }}</td>
-            <td>{{ row.specialty }}</td>
-            <td>{{ row.country_code }}</td>
-            <td>{% if row.active %}Activo{% else %}Deshabilitado{% endif %}</td>
-            <td><a href="/admin/users/{{ row.id }}">Editar</a></td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table class="table">
+        <thead>
+            <tr>
+                <th scope="col">Nombre</th>
+                <th scope="col">Correo</th>
+                <th scope="col">Perfil</th>
+                <th scope="col">Especialidad</th>
+                <th scope="col">País</th>
+                <th scope="col">Estado</th>
+                <th scope="col"><span class="visually-hidden">Acciones</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr{% if !row.active %} class="is-inactive"{% endif %}>
+                <td class="primary">{{ row.name }}</td>
+                <td>{{ row.email }}</td>
+                <td><span class="chip is-teal">{{ row.role_label }}</span></td>
+                <td>{{ row.specialty }}</td>
+                <td>{{ row.country_code }}</td>
+                <td>{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Deshabilitado</span>{% endif %}</td>
+                <td><div class="row-actions"><a class="btn is-quiet is-small" href="/admin/users/{{ row.id }}">Editar</a></div></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}

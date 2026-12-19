@@ -135,8 +135,8 @@ async fn request_approval_lowers_the_vacation_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td>20 d</td>"));
-    assert!(balances.contains("<td>5 d</td>"));
+    assert!(balances.contains("<td class=\"num\">20 d</td>"));
+    assert!(balances.contains("<td class=\"num\">5 d</td>"));
 
     let id = latest_absence(&pool).await;
     let inbox = body_text(get_as(session.app.clone(), "/absences/inbox", &session.tl).await).await;
@@ -162,8 +162,8 @@ async fn request_approval_lowers_the_vacation_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td>15 d</td>"));
-    assert!(balances.contains("<td>0 d</td>"));
+    assert!(balances.contains("<td class=\"num\">15 d</td>"));
+    assert!(balances.contains("<td class=\"num\">0 d</td>"));
 
     let again = post_form(
         session.app.clone(),
@@ -208,7 +208,7 @@ async fn rejecting_keeps_the_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td>20 d</td>"));
+    assert!(balances.contains("<td class=\"num\">20 d</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -446,8 +446,8 @@ async fn vacation_balance_skips_holidays_inside_the_absence(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td>4 d</td>"));
-    assert!(balances.contains("<td>16 d</td>"));
+    assert!(balances.contains("<td class=\"num\">4 d</td>"));
+    assert!(balances.contains("<td class=\"num\">16 d</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -496,7 +496,7 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(calendar.contains("class=\"holiday\""));
+    assert!(calendar.contains("class=\"is-neutral\""));
 
     let removed = post_form(
         session.app.clone(),
@@ -633,12 +633,12 @@ async fn home_shows_the_week_and_the_pending_counter(pool: PgPool) {
     .await;
 
     let tl = body_text(get_as(session.app.clone(), "/", &session.tl).await).await;
-    assert!(tl.contains("Ana Dev: Permiso"));
+    assert!(tl.contains("<strong>Ana Dev</strong><small>Permiso"));
     assert!(tl.contains("Nota de la semana"));
-    assert!(tl.contains(">1</a>"));
+    assert!(tl.contains("<b>1</b>por aprobar"));
 
     let manager = body_text(get_as(session.app.clone(), "/", &session.manager).await).await;
-    assert!(manager.contains("Ana Dev: Permiso"));
+    assert!(manager.contains("<strong>Ana Dev</strong><small>Permiso"));
     assert!(!manager.contains("Nota de la semana"));
 }
 
