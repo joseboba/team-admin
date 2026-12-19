@@ -7,6 +7,8 @@ use sqlx::PgPool;
 
 const ALL: &[Role] = &[Role::Tl, Role::Manager, Role::Dev];
 const TL: &[Role] = &[Role::Tl];
+const TL_DEV: &[Role] = &[Role::Tl, Role::Dev];
+const TL_MANAGER: &[Role] = &[Role::Tl, Role::Manager];
 
 const ROUTES: &[(Method, &str, &[Role])] = &[
     (Method::GET, "/", ALL),
@@ -20,6 +22,25 @@ const ROUTES: &[(Method, &str, &[Role])] = &[
     (Method::POST, "/admin/users/999999/role", TL),
     (Method::POST, "/admin/users/999999/active", TL),
     (Method::POST, "/admin/users/999999/reset-password", TL),
+    (Method::GET, "/absences", TL_DEV),
+    (Method::POST, "/absences", TL_DEV),
+    (Method::POST, "/absences/999999/cancel", TL_DEV),
+    (Method::GET, "/absences/calendar", ALL),
+    (Method::GET, "/absences/balances", TL_MANAGER),
+    (Method::GET, "/absences/inbox", TL),
+    (Method::POST, "/absences/999999/approve", TL),
+    (Method::POST, "/absences/999999/reject", TL),
+    (Method::GET, "/admin/absence-types", TL),
+    (Method::POST, "/admin/absence-types", TL),
+    (Method::POST, "/admin/absence-types/999999", TL),
+    (Method::GET, "/admin/quotas", TL),
+    (Method::POST, "/admin/quotas", TL),
+    (Method::GET, "/holidays", ALL),
+    (Method::POST, "/admin/holidays", TL),
+    (Method::POST, "/admin/holidays/delete", TL),
+    (Method::POST, "/admin/holidays/review", TL),
+    (Method::GET, "/admin/countries", TL),
+    (Method::POST, "/admin/countries", TL),
 ];
 
 #[sqlx::test(migrations = "./migrations")]
