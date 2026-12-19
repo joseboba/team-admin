@@ -23,8 +23,8 @@
                 <td><span class="chip {{ row.status_tone }}">{{ row.status_label }}</span></td>
                 <td>{% if let Some(owner) = row.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
                 <td>{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
-                <td>{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
-                <td>{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
+                <td class="nowrap">{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
+                <td class="nowrap">{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
             </tr>
             {% endfor %}
         </tbody>

@@ -51,7 +51,7 @@
                 {% for request in requests %}
                 <tr>
                     <td class="primary">{{ request.field_label }}</td>
-                    <td>{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
+                    <td class="nowrap">{% if let Some(current) = request.current %}<s>{{ current }}</s> {% endif %}{{ request.proposed }}</td>
                     <td>{% if request.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = request.requester %}{{ name }}{% endif %}{% endif %}</td>
                     <td>{{ request.note }}</td>
                 </tr>
@@ -130,7 +130,7 @@
                 <tr>
                     <td>{{ row.when }}</td>
                     <td class="primary">{{ row.field_label }}</td>
-                    <td>{% if let Some(old) = row.old %}<s>{{ old }}</s> {% endif %}{{ row.new }}</td>
+                    <td class="nowrap">{% if let Some(old) = row.old %}<s>{{ old }}</s> {% endif %}{{ row.new }}</td>
                     <td>{{ row.category }}{% if let Some(note) = row.note %} · {{ note }}{% endif %}</td>
                     <td>{{ row.author }}</td>
                 </tr>

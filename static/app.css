@@ -305,6 +305,17 @@ a.stat:hover { background: var(--surface-raised); color: var(--text); }
 .agenda strong { color: var(--text-strong); font-weight: 600; }
 .agenda small { color: var(--text-muted); font-size: 0.8125rem; }
 .agenda s { color: var(--red-fg); }
+.table s, .stat s { color: var(--red-fg); white-space: nowrap; }
+.stat s { font-size: 1rem; font-weight: 500; }
+.agenda s { white-space: nowrap; }
+.stats + .section { margin-top: 2.25rem; }
+.form-inline + .section { margin-top: 1.25rem; }
+.actions + .hint { margin-top: 0.75rem; }
+.table .nowrap { white-space: nowrap; }
+.table tbody th[scope="row"] { width: 16rem; }
+.table tbody tr:last-child th { border-bottom: 0; }
+.table td input, .table td select { min-width: 9rem; }
+.table td input[type="text"] { min-width: 14rem; }
 
 .month-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.125rem; }
 .month-nav { display: flex; align-items: center; gap: 0.5rem; margin: 0; max-width: none; }
@@ -333,7 +344,7 @@ a.stat:hover { background: var(--surface-raised); color: var(--text); }
 .day.is-weekend { background: var(--surface-quiet); }
 .day.is-weekend > b { color: var(--text-faint); }
 .day.is-today { outline: 2px solid var(--accent); outline-offset: -2px; }
-.day .chip { display: block; }
+.day .chip { display: block; white-space: normal; overflow-wrap: anywhere; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; margin: 1rem 0 0; padding: 0; list-style: none; color: var(--text-muted); font-size: 0.8125rem; }
 

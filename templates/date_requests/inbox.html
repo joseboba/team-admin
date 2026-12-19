@@ -27,7 +27,7 @@
             <tr>
                 <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
                 <td>{{ row.field_label }}</td>
-                <td>{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
+                <td class="nowrap">{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
                 <td>{% if row.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = row.requester %}{{ name }}{% endif %}{% endif %}<br><small class="hint">{{ row.created }}</small></td>
                 <td>
                     <select form="approve-{{ row.id }}" name="reason_category" aria-label="Categoría del motivo">
