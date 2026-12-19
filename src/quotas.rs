@@ -89,7 +89,13 @@ macro_rules! quota_select {
 }
 
 fn quantity(unit: &str, value: f64) -> String {
-    format!("{} {}", round2(value), unit_label(unit))
+    let value = round2(value);
+    let label = match (unit, value == 1.0) {
+        ("hour", true) => "hora",
+        (_, true) => "día",
+        _ => unit_label(unit),
+    };
+    format!("{} {label}", value.to_string().replace('.', ","))
 }
 
 fn period_text(dates: Dates, quota_period: &str, start: Date) -> String {
