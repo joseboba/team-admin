@@ -13,11 +13,8 @@
         <thead>
             <tr>
                 <th scope="col">Entregable</th>
-                <th scope="col">Fecha</th>
                 <th scope="col">Cambio</th>
-                <th scope="col">Origen</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Nota</th>
+                <th scope="col">Motivo</th>
                 <th scope="col">Nueva interna</th>
                 <th scope="col"><span class="visually-hidden">Acciones</span></th>
             </tr>
@@ -25,16 +22,16 @@
         <tbody>
             {% for row in rows %}
             <tr>
-                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
-                <td>{{ row.field_label }}</td>
+                <td class="primary"><a href="/deliverables/{{ row.deliverable_id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}<br><small class="hint">{{ row.field_label }} · {% if row.from_jira %}Jira{% else %}{% if let Some(name) = row.requester %}{{ name }}{% endif %}{% endif %} · {{ row.created }}</small></td>
                 <td class="nowrap">{% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</td>
-                <td>{% if row.from_jira %}<span class="chip is-teal">Jira</span>{% else %}{% if let Some(name) = row.requester %}{{ name }}{% endif %}{% endif %}<br><small class="hint">{{ row.created }}</small></td>
                 <td>
-                    <select form="approve-{{ row.id }}" name="reason_category" aria-label="Categoría del motivo">
-                        {% for option in row.categories %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-                    </select>
+                    <div class="field">
+                        <select form="approve-{{ row.id }}" name="reason_category" aria-label="Categoría del motivo">
+                            {% for option in row.categories %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+                        </select>
+                        <input form="approve-{{ row.id }}" name="reason_note" type="text" value="{{ row.note }}" maxlength="1000" placeholder="Nota del motivo" aria-label="Nota del motivo">
+                    </div>
                 </td>
-                <td><input form="approve-{{ row.id }}" name="reason_note" type="text" value="{{ row.note }}" maxlength="1000" aria-label="Nota del motivo"></td>
                 <td>{% if row.is_committed %}<input form="approve-{{ row.id }}" name="internal_date" type="date" aria-label="Nueva fecha interna">{% endif %}</td>
                 <td>
                     <form id="approve-{{ row.id }}" method="post" action="/date-requests/{{ row.id }}/approve"></form>
