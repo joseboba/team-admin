@@ -745,7 +745,7 @@ async fn load_editable(
     .await?;
     let record = record.ok_or(AppError::NotFound)?;
     if viewer.role != Role::Tl && record.user_id != viewer.id {
-        return Err(AppError::Forbidden);
+        return Err(AppError::NotFound);
     }
     if !matches!(record.status.as_str(), "pending" | "approved") {
         return Err(AppError::Conflict(
@@ -876,7 +876,7 @@ async fn load_deletable(
     .await?;
     let (owner, status, person, start, end) = row.ok_or(AppError::NotFound)?;
     if viewer.role != Role::Tl && owner != viewer.id {
-        return Err(AppError::Forbidden);
+        return Err(AppError::NotFound);
     }
     let label = match delete_label(viewer, owner, &status) {
         Some(label) => label,
@@ -995,7 +995,7 @@ pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<We
          from absences a
          join users u on u.id = a.user_id
          join absence_types t on t.id = a.absence_type_id
-         where a.status = 'approved'
+         where a.status = 'approved' and ($1 <> 'dev' or a.user_id = $2)
            and a.start_date <= date_trunc('week', current_date)::date + 6
            and a.end_date >= date_trunc('week', current_date)::date
          order by a.start_date, u.name",

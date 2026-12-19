@@ -787,7 +787,7 @@ async fn date_changes_open_in_a_dialog_and_keep_validating_the_reason(pool: PgPo
         &session.dev_b,
     )
     .await;
-    assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
 
     let sent = htmx_post(
         session.app.clone(),
@@ -882,7 +882,7 @@ async fn absences_are_edited_by_their_owner_while_pending_and_by_the_tl_always(p
         &session.dev_b,
     )
     .await;
-    assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
 
     let saved = htmx_post(
         session.app.clone(),

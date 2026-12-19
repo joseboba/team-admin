@@ -244,7 +244,7 @@ async fn notes_follow_the_visibility_rule(pool: PgPool) {
 
     let dev = body_text(get_as(session.app.clone(), path, &session.dev_a).await).await;
     assert!(dev.contains("Nota privada de Ana"));
-    assert!(dev.contains("Beto Dev"));
+    assert!(!dev.contains("Beto Dev"));
     assert!(!dev.contains("Nota privada de Beto"));
 
     let tl = body_text(get_as(session.app.clone(), path, &session.tl).await).await;
@@ -290,7 +290,7 @@ async fn overlap_and_cancellation_rules(pool: PgPool) {
         Some(&session.dev_b),
     )
     .await;
-    assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
 
     let deleted = post_form(
         session.app.clone(),

@@ -258,6 +258,7 @@ async fn absence_activities(
          join absence_types t on t.id = a.absence_type_id
          where u.active
            and a.start_date <= $2 and a.end_date >= $1
+           and ($3 <> 'dev' or a.user_id = $4)
            and (a.status = 'approved'
                 or (a.status = 'pending' and ($3 in ('tl', 'manager') or a.user_id = $4)))
          order by a.start_date, u.name, a.id",
@@ -389,12 +390,13 @@ async fn deliverable_activities(
             .owner
             .clone()
             .unwrap_or_else(|| "Sin responsable".to_string());
+        let sees_commitments = viewer.role != Role::Dev;
         let candidates = [
             (
                 Group::Due,
                 "Vence",
                 "coral",
-                record.committed_date.filter(|_| open),
+                record.committed_date.filter(|_| open && sees_commitments),
                 "Fecha comprometida",
             ),
             (
@@ -408,7 +410,9 @@ async fn deliverable_activities(
                 Group::Due,
                 "Entregado",
                 "green",
-                record.delivered_on.filter(|_| record.status == "delivered"),
+                record
+                    .delivered_on
+                    .filter(|_| record.status == "delivered" && sees_commitments),
                 "Entrega",
             ),
         ];
@@ -630,6 +634,7 @@ pub async fn home(
     let activities = activities(pool, &user, month.first, month.last, &hidden).await?;
     let filters = FILTERS
         .iter()
+        .filter(|(key, _, _)| user.role != Role::Dev || *key != "due")
         .map(|(key, label, color)| FilterChip {
             label,
             color,

@@ -361,7 +361,7 @@ async fn dev_proposes_and_tl_approves_with_the_devs_reason(pool: PgPool) {
         Some(&session.dev_b),
     )
     .await;
-    assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
 
     let proposal = [
         ("field", "committed"),
@@ -610,7 +610,7 @@ async fn status_rules_follow_ownership(pool: PgPool) {
 
     for (path, cookie, status, expected) in [
         (own, &session.dev_a, "cancelled", StatusCode::FORBIDDEN),
-        (other, &session.dev_a, "in_progress", StatusCode::FORBIDDEN),
+        (other, &session.dev_a, "in_progress", StatusCode::NOT_FOUND),
         (linked, &session.dev_a, "in_progress", StatusCode::SEE_OTHER),
         (linked, &session.tl, "in_review", StatusCode::SEE_OTHER),
         (own, &session.tl, "cancelled", StatusCode::SEE_OTHER),
@@ -632,7 +632,7 @@ async fn list_filters_and_returns_only_the_table_for_htmx(pool: PgPool) {
     insert_deliverable(&pool, "De Ana", Some(session.seeded.dev_a), None, None).await;
     insert_deliverable(&pool, "De Beto", Some(session.seeded.dev_b), None, None).await;
 
-    let full = body_text(get_as(session.app.clone(), "/deliverables", &session.dev_a).await).await;
+    let full = body_text(get_as(session.app.clone(), "/deliverables", &session.tl).await).await;
     assert!(full.contains("De Ana") && full.contains("De Beto"));
     assert!(full.contains("<h1>Entregables</h1>"));
 
@@ -675,9 +675,10 @@ async fn releases_group_deliverables(pool: PgPool) {
         .await
         .unwrap();
     sqlx::query(
-        "insert into deliverables (title, release_id, pap_key) values ('En release', $1, 'PAP-7')",
+        "insert into deliverables (title, release_id, pap_key, owner_id) values ('En release', $1, 'PAP-7', $2)",
     )
     .bind(release)
+    .bind(session.seeded.dev_a)
     .execute(&pool)
     .await
     .unwrap();

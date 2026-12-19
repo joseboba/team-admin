@@ -19,7 +19,7 @@
     {% if can_cancel %}<a class="btn is-danger" href="/deliverables/{{ id }}/delete" data-dialog>{% include "icons/block.html" %}Cancelar entregable</a>{% endif %}
 </div>
 <div class="stats">
-    <div class="stat"><b>{% let cell = committed %}{% include "deliverables/_date.html" %}</b>Fecha comprometida</div>
+    {% if show_committed %}<div class="stat"><b>{% let cell = committed %}{% include "deliverables/_date.html" %}</b>Fecha comprometida</div>{% endif %}
     <div class="stat"><b>{% let cell = internal %}{% include "deliverables/_date.html" %}</b>Fecha interna</div>
     <div class="stat"><b>{% if let Some(value) = estimate %}{{ value }} d{% else %}<span class="is-inactive">Sin estimar</span>{% endif %}</b>Estimación</div>
     <div class="stat"><b>{% if let Some(day) = delivered %}{{ day }}{% else %}<span class="is-inactive">Pendiente</span>{% endif %}</b>Entrega</div>

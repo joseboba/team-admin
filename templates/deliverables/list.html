@@ -3,11 +3,11 @@
 {% block title %}Entregables · Portal de equipo{% endblock %}
 {% block content %}
 <div class="page-head">
-    <div><h1>Entregables</h1><p>Lo que el equipo debe entregar, con su fecha comprometida y la interna.</p></div>
+    <div><h1>Entregables</h1><p>{% if show_committed %}Lo que el equipo debe entregar, con su fecha comprometida y la interna.{% else %}Tus entregables con su fecha interna.{% endif %}</p></div>
     {% if is_tl %}<div class="actions"><a class="btn" href="/deliverables/new" data-dialog>{% include "icons/add.html" %}Nuevo entregable</a></div>{% endif %}
 </div>
 <form method="get" action="/deliverables" class="filter-bar" hx-get="/deliverables" hx-trigger="change" hx-target="#zone" hx-swap="outerHTML" hx-push-url="true">
-    {{ ui::select("owner", "Responsable", owners, no_errors) }}
+    {% if show_committed %}{{ ui::select("owner", "Responsable", owners, no_errors) }}{% endif %}
     {{ ui::select("release", "Release", releases, no_errors) }}
     {{ ui::select("status", "Estado", statuses, no_errors) }}
     <button type="submit" class="btn is-quiet">Filtrar</button>

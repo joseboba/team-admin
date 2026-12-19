@@ -147,7 +147,8 @@ async fn month_calendar_follows_profile_visibility(pool: PgPool) {
     }
     let other = home(&cookies, "/?month=2027-01", &cookies.dev_b).await;
     assert!(!other.contains(pending));
-    assert!(other.contains(approved));
+    assert!(!other.contains(approved));
+    assert!(!other.contains("Ana Dev"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -225,7 +226,7 @@ async fn day_panel_never_leaks_other_peoples_notes(pool: PgPool) {
     let owner = home(&cookies, path, &cookies.dev_a).await;
     assert!(owner.contains("Nota privada de Ana"));
     let other = home(&cookies, path, &cookies.dev_b).await;
-    assert!(other.contains("Ana Dev"));
+    assert!(!other.contains("Ana Dev"));
     assert!(!other.contains("Nota privada"));
     let tl = home(&cookies, path, &cookies.tl).await;
     assert!(tl.contains("Nota privada de Ana"));
@@ -433,7 +434,7 @@ async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
         Some("DEV-21"),
         Some(seeded.dev_a),
         "todo",
-        (Some("2027-01-15"), None, None),
+        (Some("2027-01-15"), Some("2027-01-14"), None),
     )
     .await;
     insert_deliverable(
@@ -442,7 +443,7 @@ async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
         Some("DEV-22"),
         Some(seeded.dev_b),
         "todo",
-        (Some("2027-01-16"), None, None),
+        (Some("2027-01-16"), Some("2027-01-15"), None),
     )
     .await;
     insert_deliverable(
@@ -451,7 +452,7 @@ async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
         Some("DEV-23"),
         None,
         "todo",
-        (Some("2027-01-17"), None, None),
+        (Some("2027-01-17"), Some("2027-01-16"), None),
     )
     .await;
 
@@ -461,11 +462,15 @@ async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
         assert!(page.contains("Vence · DEV-23"));
     }
     let ana = home(&cookies, "/?month=2027-01", &cookies.dev_a).await;
-    assert!(ana.contains("Vence · DEV-21"));
+    assert!(ana.contains("Interna · DEV-21"));
+    assert!(!ana.contains("Vence"));
+    assert!(!ana.contains("Vencimientos"));
     assert!(!ana.contains("DEV-22") && !ana.contains("DEV-23"));
     let beto = home(&cookies, "/?month=2027-01", &cookies.dev_b).await;
-    assert!(beto.contains("Vence · DEV-22"));
+    assert!(beto.contains("Interna · DEV-22"));
     assert!(!beto.contains("DEV-21"));
+    let hidden_due = home(&cookies, "/?month=2027-01&hide=due", &cookies.tl).await;
+    assert!(hidden_due.contains("Interna · DEV-21") && !hidden_due.contains("Vence · DEV-21"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

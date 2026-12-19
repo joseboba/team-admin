@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sqlx::FromRow;
 use time::Date;
 
-use crate::auth::{AnyRole, Auth, Nav, Role, TlOnly};
+use crate::auth::{AnyRole, Auth, CurrentUser, Nav, Role, TlOnly};
 use crate::calendar::Dates;
 use crate::deliverables::{self, DateCell};
 use crate::error::AppError;
@@ -53,6 +53,7 @@ pub struct DetailPage {
     is_tl: bool,
     id: i64,
     name: String,
+    show_committed: bool,
     target: Option<String>,
     released: Option<String>,
     items: Vec<ReleaseItem>,
@@ -106,8 +107,13 @@ macro_rules! release_select {
         "select r.id, r.name, r.target_date, r.released_at,
         count(d.id) as total,
         count(d.id) filter (where d.status in ('todo', 'in_progress', 'in_review')) as open
-     from releases r left join deliverables d on d.release_id = r.id"
+     from releases r left join deliverables d
+        on d.release_id = r.id and ($1::bigint is null or d.owner_id = $1)"
     };
+}
+
+fn owner_scope(user: &CurrentUser) -> Option<i64> {
+    (user.role == Role::Dev).then_some(user.id)
 }
 
 pub async fn list(
@@ -119,6 +125,7 @@ pub async fn list(
         release_select!(),
         " group by r.id order by r.released_at is not null, r.target_date nulls last, r.id"
     ))
+    .bind(owner_scope(&user))
     .fetch_all(&state.pool)
     .await?;
     Ok(ListPage {
@@ -143,8 +150,10 @@ pub async fn detail(
     Auth(user, _): Auth<AnyRole>,
     Path(id): Path<i64>,
 ) -> Result<DetailPage, AppError> {
+    let owner = owner_scope(&user);
     let record: Option<ReleaseRecord> =
-        sqlx::query_as(concat!(release_select!(), " where r.id = $1 group by r.id"))
+        sqlx::query_as(concat!(release_select!(), " where r.id = $2 group by r.id"))
+            .bind(owner)
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
@@ -154,16 +163,18 @@ pub async fn detail(
         "select d.id, d.title, d.jira_key, d.pap_key, d.status, u.name as owner,
             d.committed_date, committed_original(d.id) as original_committed
          from deliverables d left join users u on u.id = d.owner_id
-         where d.release_id = $1
+         where d.release_id = $1 and ($2::bigint is null or d.owner_id = $2)
          order by d.status in ('delivered', 'cancelled'), d.committed_date nulls last, d.id",
     )
     .bind(id)
+    .bind(owner)
     .fetch_all(&state.pool)
     .await?;
     Ok(DetailPage {
         nav: user.nav(),
         is_tl: user.role == Role::Tl,
         id,
+        show_committed: user.role != Role::Dev,
         target: record.target_date.map(|date| dates.day(date)),
         released: record.released_at.map(|date| dates.day(date)),
         name: record.name,
@@ -234,7 +245,8 @@ pub async fn new_form(Auth(user, _): Auth<TlOnly>, Htmx(htmx): Htmx) -> Result<R
 
 async fn find(state: &AppState, id: i64) -> Result<ReleaseRecord, AppError> {
     let record: Option<ReleaseRecord> =
-        sqlx::query_as(concat!(release_select!(), " where r.id = $1 group by r.id"))
+        sqlx::query_as(concat!(release_select!(), " where r.id = $2 group by r.id"))
+            .bind(None::<i64>)
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;

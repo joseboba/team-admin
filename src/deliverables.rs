@@ -338,6 +338,7 @@ pub struct RequestLine {
 pub struct ListPage {
     nav: Option<Nav>,
     is_tl: bool,
+    show_committed: bool,
     rows: Vec<ListRow>,
     owners: Vec<Choice>,
     releases: Vec<Choice>,
@@ -348,6 +349,7 @@ pub struct ListPage {
 #[derive(Template, WebTemplate)]
 #[template(path = "deliverables/_table.html")]
 pub struct TablePartial {
+    show_committed: bool,
     rows: Vec<ListRow>,
 }
 
@@ -367,6 +369,7 @@ pub struct DetailPage {
     committed: DateCell,
     internal: DateCell,
     delivered: Option<String>,
+    show_committed: bool,
     is_tl: bool,
     can_propose: bool,
     can_set_status: bool,
@@ -622,7 +625,12 @@ pub async fn list(
     headers: HeaderMap,
     Query(query): Query<ListQuery>,
 ) -> Result<Response, AppError> {
-    let owner = parse_filter(&query.owner)?;
+    let is_dev = user.role == Role::Dev;
+    let owner = if is_dev {
+        Some(user.id)
+    } else {
+        parse_filter(&query.owner)?
+    };
     let release = parse_filter(&query.release)?;
     let status = query.status.as_deref().filter(|value| !value.is_empty());
     if let Some(value) = status
@@ -665,11 +673,16 @@ pub async fn list(
         })
         .collect();
     if headers.contains_key("hx-request") {
-        return Ok(TablePartial { rows }.into_response());
+        return Ok(TablePartial {
+            show_committed: !is_dev,
+            rows,
+        }
+        .into_response());
     }
     Ok(ListPage {
         nav: user.nav(),
         is_tl,
+        show_committed: !is_dev,
         rows,
         owners: with_blank(owner_choices(&state.pool, owner).await?, "Todos"),
         releases: with_blank(release_choices(&state.pool, release).await?, "Todos"),
@@ -1045,7 +1058,7 @@ async fn status_target(pool: &PgPool, user: &CurrentUser, id: i64) -> Result<Str
             .await?;
     let (owner, status) = row.ok_or(AppError::NotFound)?;
     if user.role == Role::Dev && owner != Some(user.id) {
-        return Err(AppError::Forbidden);
+        return Err(AppError::NotFound);
     }
     Ok(status)
 }
@@ -1223,7 +1236,7 @@ pub async fn dates_form(
     let owner = owner.ok_or(AppError::NotFound)?;
     let proposal = user.role == Role::Dev;
     if proposal && owner != Some(user.id) {
-        return Err(AppError::Forbidden);
+        return Err(AppError::NotFound);
     }
     let dialog = dates_dialog(proposal, id, Errors::default(), &DatesForm::default());
     ui::dialog(htmx, user.nav(), dialog.title, StatusCode::OK, &dialog)
@@ -1298,7 +1311,7 @@ pub async fn create_request(
     .await?;
     let (owner, committed, internal) = row.ok_or(AppError::NotFound)?;
     if owner != Some(user.id) {
-        return Err(AppError::Forbidden);
+        return Err(AppError::NotFound);
     }
     let mut errors = Errors::default();
     let field = errors.check("field", DateField::parse(&form.field));
@@ -1356,15 +1369,21 @@ pub async fn create_request(
     )
 }
 
-async fn history(pool: &PgPool, dates: Dates, id: i64) -> Result<Vec<HistoryRow>, AppError> {
+async fn history(
+    pool: &PgPool,
+    dates: Dates,
+    id: i64,
+    only_internal: bool,
+) -> Result<Vec<HistoryRow>, AppError> {
     let records: Vec<HistoryRecord> = sqlx::query_as(
         "select c.changed_at::date as changed_on, c.field, c.old_date, c.new_date,
             c.reason_category, c.reason_note, c.source, u.name as author
          from date_changes c left join users u on u.id = c.changed_by
-         where c.deliverable_id = $1
+         where c.deliverable_id = $1 and (not $2 or c.field = 'internal')
          order by c.id desc",
     )
     .bind(id)
+    .bind(only_internal)
     .fetch_all(pool)
     .await?;
     Ok(records
@@ -1406,6 +1425,11 @@ pub async fn detail(
     .fetch_optional(&state.pool)
     .await?;
     let record = record.ok_or(AppError::NotFound)?;
+    let is_dev = user.role == Role::Dev;
+    let is_owner = record.owner_id == Some(user.id);
+    if is_dev && !is_owner {
+        return Err(AppError::NotFound);
+    }
     let dates = Dates::load(&state.pool).await?;
     let requests: Vec<RequestRecord> = sqlx::query_as(concat!(
         request_select!(),
@@ -1415,7 +1439,6 @@ pub async fn detail(
     .fetch_all(&state.pool)
     .await?;
     let is_tl = user.role == Role::Tl;
-    let is_owner = record.owner_id == Some(user.id);
     Ok(DetailPage {
         nav: user.nav(),
         id,
@@ -1423,6 +1446,7 @@ pub async fn detail(
         status_tone: status_tone(&record.status),
         committed: date_cell(dates, record.committed_date, record.original_committed),
         internal: date_cell(dates, record.internal_date, None),
+        show_committed: !is_dev,
         delivered: record.delivered_on.map(|date| dates.day(date)),
         estimate: record
             .estimate_days
@@ -1432,10 +1456,16 @@ pub async fn detail(
         can_propose: user.role == Role::Dev && is_owner,
         can_set_status: (is_tl || (user.role == Role::Dev && is_owner)),
         can_cancel: is_tl && cancellable(&record.status),
-        history: history(&state.pool, dates, id).await?,
+        history: history(&state.pool, dates, id, is_dev).await?,
         requests: requests
             .into_iter()
-            .map(|request| request_line(dates, request))
+            .map(|request| {
+                let mut line = request_line(dates, request);
+                if is_dev && line.is_committed {
+                    line.current = None;
+                }
+                line
+            })
             .collect(),
         title: record.title,
         jira_key: record.jira_key,
