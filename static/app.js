@@ -218,6 +218,7 @@
 
     document.addEventListener("htmx:afterSwap", (event) => {
         if (event.detail.target !== modalBody) return;
+        if (event.detail.xhr?.getResponseHeader("HX-Reswap") === "none") return;
         if (!modal.open) modal.showModal();
         prepare(modalBody);
     });
