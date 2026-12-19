@@ -8,7 +8,7 @@ use sqlx::{FromRow, PgPool};
 use time::Date;
 
 use crate::auth::{AnyRole, Auth, CurrentUser, Nav, TlOnly, TlOrDev, TlOrManager};
-use crate::calendar::{self, Cell, GridRow, Month};
+use crate::calendar::{self, Cell, Dates, GridRow, Month};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
@@ -316,11 +316,10 @@ fn quantity(unit: &str, value: f64) -> String {
     }
 }
 
-fn period_text(unit: &str, start: Date, end: Date, hours: Option<f64>) -> String {
+fn period_text(dates: Dates, unit: &str, start: Date, end: Date, hours: Option<f64>) -> String {
     match (unit, hours) {
-        ("hour", Some(hours)) => format!("{start} · {}", quantity(unit, hours)),
-        _ if start == end => start.to_string(),
-        _ => format!("{start} a {end}"),
+        ("hour", Some(hours)) => format!("{} · {}", dates.day(start), quantity(unit, hours)),
+        _ => dates.range(start, end),
     }
 }
 
@@ -392,6 +391,7 @@ pub async fn mine(
     Auth(user, _): Auth<TlOrDev>,
 ) -> Result<MinePage, AppError> {
     let today = calendar::today(&state.pool).await?;
+    let dates = Dates::new(today);
     let records: Vec<MineRecord> = sqlx::query_as(
         "select a.id, t.name as type_name, a.unit, a.start_date, a.end_date,
             a.hours::float8 as hours, a.status, a.note
@@ -407,6 +407,7 @@ pub async fn mine(
         .map(|record| MineRow {
             id: record.id,
             period: period_text(
+                dates,
                 &record.unit,
                 record.start_date,
                 record.end_date,
@@ -554,6 +555,7 @@ pub async fn calendar_page(
     Query(query): Query<MonthQuery>,
 ) -> Result<CalendarPage, AppError> {
     let today = calendar::today(&state.pool).await?;
+    let dates = Dates::new(today);
     let month = Month::from_query(query.month.as_deref(), today)?;
     let people: Vec<(i64, String, String)> = sqlx::query_as(
         "select id, name, country_code from users
@@ -615,6 +617,7 @@ pub async fn calendar_page(
             Some(AbsenceLine {
                 person: person.1.clone(),
                 period: period_text(
+                    dates,
                     &record.unit,
                     record.start_date,
                     record.end_date,
@@ -652,11 +655,13 @@ pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<We
     .bind(viewer.id)
     .fetch_all(pool)
     .await?;
+    let dates = Dates::load(pool).await?;
     Ok(records
         .into_iter()
         .map(|record| WeekLine {
-            when: calendar::short_date(record.start_date),
+            when: dates.day(record.start_date),
             period: period_text(
+                dates,
                 &record.unit,
                 record.start_date,
                 record.end_date,
@@ -730,11 +735,13 @@ async fn inbox_rows(
     .bind(id)
     .fetch_all(pool)
     .await?;
+    let dates = Dates::load(pool).await?;
     Ok(records
         .into_iter()
         .map(|record| InboxRow {
             id: record.id,
             period: period_text(
+                dates,
                 &record.unit,
                 record.start_date,
                 record.end_date,

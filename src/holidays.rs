@@ -8,7 +8,7 @@ use sqlx::{FromRow, PgPool};
 use time::Date;
 
 use crate::auth::{AnyRole, Auth, Nav, TlOnly};
-use crate::calendar::{self, Day, Mark, Month};
+use crate::calendar::{self, Dates, Day, Mark, Month};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
@@ -16,6 +16,7 @@ use crate::state::AppState;
 pub struct HolidayEntry {
     country_code: String,
     day: Date,
+    label: String,
     name: String,
 }
 
@@ -128,6 +129,7 @@ pub async fn month_page(
     Query(query): Query<MonthQuery>,
 ) -> Result<HolidaysPage, AppError> {
     let today = calendar::today(&state.pool).await?;
+    let dates = Dates::new(today);
     let month = Month::from_query(query.month.as_deref(), today)?;
     let countries = countries(&state.pool).await?;
     let records: Vec<(String, Date, String)> = sqlx::query_as(
@@ -153,10 +155,7 @@ pub async fn month_page(
         records
             .iter()
             .filter(|(_, date, _)| *date == day)
-            .map(|(code, _, name)| Mark {
-                tone: "is-neutral",
-                text: format!("{code} · {name}"),
-            })
+            .map(|(code, _, name)| Mark::new("is-neutral", format!("{code} · {name}")))
             .collect()
     });
     Ok(HolidaysPage {
@@ -168,6 +167,7 @@ pub async fn month_page(
             .map(|(country_code, day, name)| HolidayEntry {
                 country_code,
                 day,
+                label: dates.day(day),
                 name,
             })
             .collect(),

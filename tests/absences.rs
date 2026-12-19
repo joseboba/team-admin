@@ -141,7 +141,9 @@ async fn request_approval_lowers_the_vacation_balance(pool: PgPool) {
     let id = latest_absence(&pool).await;
     let inbox = body_text(get_as(session.app.clone(), "/absences/inbox", &session.tl).await).await;
     assert!(inbox.contains("Viaje familiar"));
-    assert!(inbox.contains("20 d · 0 d · 15 d"));
+    assert!(inbox.contains(
+        "<td class=\"num\">20 d</td>\n    <td class=\"num\">0 d</td>\n    <td class=\"num\">15 d</td>"
+    ));
 
     let approved = post_form(
         session.app.clone(),

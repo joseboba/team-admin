@@ -4,7 +4,7 @@
     {% if day.filler %}
     <li class="day is-off"></li>
     {% else %}
-    <li class="day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}"><b>{{ day.number }}</b>{% for mark in day.marks %}<span class="chip {{ mark.tone }}" title="{{ mark.text }}">{{ mark.text }}</span>{% endfor %}</li>
+    <li class="day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}"><b>{{ day.number }}</b>{% for mark in day.marks %}<span class="chip {{ mark.tone }}" title="{{ mark.title }}">{{ mark.text }}</span>{% endfor %}</li>
     {% endif %}
     {% endfor %}
 </ol>

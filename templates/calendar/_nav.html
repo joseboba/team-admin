@@ -1,5 +1,8 @@
-<p class="month-nav">
-    <a class="btn is-quiet is-small" href="{{ path }}?month={{ month.prev }}">Mes anterior</a>
-    <strong>{{ month.label }}</strong>
-    <a class="btn is-quiet is-small" href="{{ path }}?month={{ month.next }}">Mes siguiente</a>
-</p>
+<div class="month-head">
+    <h2>{{ month.title }}</h2>
+    <p class="month-nav">
+        <a class="btn is-quiet is-small" href="{{ path }}?month={{ month.prev }}">Anterior</a>
+        <a class="btn is-quiet is-small" href="{{ path }}">Hoy</a>
+        <a class="btn is-quiet is-small" href="{{ path }}?month={{ month.next }}">Siguiente</a>
+    </p>
+</div>

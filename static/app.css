@@ -285,7 +285,7 @@ input[aria-invalid="true"] { border-color: var(--red-fg); }
 .table tbody tr:hover { background: var(--surface-raised); }
 .table .num { text-align: right; white-space: nowrap; }
 .table .primary { color: var(--text-strong); font-weight: 600; }
-.table .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+.table .row-actions { display: flex; flex-wrap: nowrap; gap: 0.5rem; justify-content: flex-end; }
 .table form { margin: 0; }
 .table tr.htmx-settling { background: var(--teal-bg); }
 .is-inactive { color: var(--text-faint); }

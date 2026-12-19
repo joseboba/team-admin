@@ -184,3 +184,51 @@ async fn current_section_is_marked_in_the_rail(pool: PgPool) {
     assert!(mine.contains("<a href=\"/absences\" aria-current=\"page\">Mis ausencias</a>"));
     assert_eq!(mine.matches("aria-current=\"page\"").count(), 1);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn month_calendar_marks_show_short_names_and_early_hours(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-11", "").await;
+    sqlx::query(
+        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, hours, status,
+            decided_by, decided_at)
+         select $1, t.id, t.unit, '2027-01-12', '2027-01-12', 2, 'approved', $2, now()
+         from absence_types t where t.code = 'early'",
+    )
+    .bind(seeded.dev_b)
+    .bind(seeded.tl)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
+    assert!(page.contains(">Ana D.</span>"));
+    assert!(page.contains("title=\"Ana Dev · Vacaciones\""));
+    assert!(page.contains(">Beto D. · 2 h</span>"));
+    assert!(page.contains("title=\"Beto Dev · Early · 2 h\""));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn absence_dates_read_in_short_spanish(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-13", "").await;
+    insert_approved(&pool, seeded.dev_a, "2025-12-28", "2026-01-02", "").await;
+
+    let calendar = home(&cookies, "/absences/calendar?month=2027-01", &cookies.tl).await;
+    assert!(calendar.contains("<td>11 al 13 ene 2027</td>"));
+    assert!(!calendar.contains("2027-01-11"));
+    let mine = home(&cookies, "/absences", &cookies.dev_a).await;
+    assert!(mine.contains("<td>28 dic 2025 al 2 ene 2026</td>"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn month_pages_share_the_month_head(pool: PgPool) {
+    let (cookies, _) = setup(&pool).await;
+    for path in ["/absences/calendar", "/holidays"] {
+        let page = home(&cookies, &format!("{path}?month=2027-01"), &cookies.tl).await;
+        assert!(page.contains("<h2>Enero 2027</h2>"), "{path}");
+        assert!(page.contains(&format!("href=\"{path}?month=2026-12\">Anterior</a>")));
+        assert!(page.contains(&format!("href=\"{path}\">Hoy</a>")));
+        assert!(page.contains(&format!("href=\"{path}?month=2027-02\">Siguiente</a>")));
+    }
+}

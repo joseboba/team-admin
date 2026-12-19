@@ -40,6 +40,22 @@ pub struct Cell {
 pub struct Mark {
     pub tone: &'static str,
     pub text: String,
+    pub title: String,
+}
+
+impl Mark {
+    pub fn new(tone: &'static str, text: String) -> Mark {
+        Mark {
+            tone,
+            title: text.clone(),
+            text,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Dates {
+    year: i32,
 }
 
 pub struct Day {
@@ -59,21 +75,63 @@ pub fn month_key(date: Date) -> String {
     format!("{:04}-{:02}", date.year(), u8::from(date.month()))
 }
 
-pub fn short_date(date: Date) -> String {
+fn day_and_month(date: Date) -> String {
     format!(
-        "{:02} {}",
+        "{} {}",
         date.day(),
         &MONTH_NAMES[usize::from(u8::from(date.month())) - 1][..3]
     )
 }
 
+impl Dates {
+    pub fn new(today: Date) -> Dates {
+        Dates { year: today.year() }
+    }
+
+    pub async fn load(pool: &PgPool) -> Result<Dates, AppError> {
+        Ok(Dates::new(today(pool).await?))
+    }
+
+    pub fn day(self, date: Date) -> String {
+        if date.year() == self.year {
+            day_and_month(date)
+        } else {
+            format!("{} {}", day_and_month(date), date.year())
+        }
+    }
+
+    pub fn range(self, start: Date, end: Date) -> String {
+        if start == end {
+            self.day(start)
+        } else if start.year() == end.year() && start.month() == end.month() {
+            format!("{} al {}", start.day(), self.day(end))
+        } else if start.year() == end.year() {
+            format!("{} al {}", day_and_month(start), self.day(end))
+        } else {
+            format!(
+                "{} {} al {} {}",
+                day_and_month(start),
+                start.year(),
+                day_and_month(end),
+                end.year()
+            )
+        }
+    }
+}
+
+pub fn short_name(name: &str) -> String {
+    let mut words = name.split_whitespace();
+    let first = words.next().unwrap_or_default();
+    match words.next().and_then(|word| word.chars().next()) {
+        Some(initial) => format!("{first} {}.", initial.to_uppercase()),
+        None => first.to_string(),
+    }
+}
+
 fn cap_marks(mut marks: Vec<Mark>) -> Vec<Mark> {
     if marks.len() > MAX_MARKS {
         let hidden = marks.split_off(MAX_MARKS);
-        marks.push(Mark {
-            tone: "is-neutral",
-            text: format!("+{} más", hidden.len()),
-        });
+        marks.push(Mark::new("is-neutral", format!("+{} más", hidden.len())));
     }
     marks
 }
@@ -158,5 +216,66 @@ impl Month {
             marks: cap_marks(marks(date)),
         });
         fillers.chain(days).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::{Dates, short_name};
+
+    fn dates() -> Dates {
+        Dates::new(date!(2026 - 12 - 19))
+    }
+
+    #[test]
+    fn single_day_omits_the_current_year() {
+        assert_eq!(dates().day(date!(2026 - 12 - 14)), "14 dic");
+        assert_eq!(dates().day(date!(2026 - 01 - 02)), "2 ene");
+    }
+
+    #[test]
+    fn other_years_are_appended() {
+        assert_eq!(dates().day(date!(2025 - 12 - 14)), "14 dic 2025");
+    }
+
+    #[test]
+    fn range_within_a_month_names_the_month_once() {
+        assert_eq!(
+            dates().range(date!(2026 - 12 - 14), date!(2026 - 12 - 17)),
+            "14 al 17 dic"
+        );
+        assert_eq!(
+            dates().range(date!(2025 - 12 - 14), date!(2025 - 12 - 17)),
+            "14 al 17 dic 2025"
+        );
+    }
+
+    #[test]
+    fn range_across_months_and_years() {
+        assert_eq!(
+            dates().range(date!(2026 - 11 - 28), date!(2026 - 12 - 2)),
+            "28 nov al 2 dic"
+        );
+        assert_eq!(
+            dates().range(date!(2026 - 12 - 28), date!(2027 - 01 - 02)),
+            "28 dic 2026 al 2 ene 2027"
+        );
+    }
+
+    #[test]
+    fn range_of_one_day_is_a_day() {
+        assert_eq!(
+            dates().range(date!(2026 - 12 - 14), date!(2026 - 12 - 14)),
+            "14 dic"
+        );
+    }
+
+    #[test]
+    fn short_name_uses_first_name_and_surname_initial() {
+        assert_eq!(short_name("Ana Martinez"), "Ana M.");
+        assert_eq!(short_name("luis perez"), "luis P.");
+        assert_eq!(short_name("Ana"), "Ana");
     }
 }

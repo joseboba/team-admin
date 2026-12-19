@@ -57,8 +57,10 @@ pub struct HomeQuery {
 struct MonthAbsence {
     person: String,
     type_name: String,
+    unit: String,
     start_date: Date,
     end_date: Date,
+    hours: Option<f64>,
     status: String,
 }
 
@@ -76,7 +78,8 @@ async fn month_absences(
     month: &Month,
 ) -> Result<Vec<MonthAbsence>, AppError> {
     Ok(sqlx::query_as(
-        "select u.name as person, t.name as type_name, a.start_date, a.end_date, a.status
+        "select u.name as person, t.name as type_name, a.unit, a.start_date, a.end_date,
+            a.hours::float8 as hours, a.status
          from absences a
          join users u on u.id = a.user_id
          join absence_types t on t.id = a.absence_type_id
@@ -143,22 +146,37 @@ async fn planner(
         let holidays = holiday_days
             .iter()
             .filter(|(date, _)| *date == day)
-            .map(|(_, name)| Mark {
-                tone: "is-neutral",
-                text: name.clone(),
-            });
+            .map(|(_, name)| Mark::new("is-neutral", name.clone()));
         let people = absences
             .iter()
             .filter(|absence| {
                 absence.start_date <= day && absence.end_date >= day && !calendar::is_weekend(day)
             })
-            .map(|absence| Mark {
-                tone: if absence.status == "pending" {
+            .map(|absence| {
+                let short = calendar::short_name(&absence.person);
+                let tone = if absence.status == "pending" {
                     "is-amber"
                 } else {
                     "is-teal"
-                },
-                text: format!("{} · {}", absence.person, absence.type_name),
+                };
+                match (absence.unit.as_str(), absence.hours) {
+                    ("hour", Some(hours)) => {
+                        let hours = absences::round2(hours);
+                        Mark {
+                            tone,
+                            text: format!("{short} · {hours} h"),
+                            title: format!(
+                                "{} · {} · {hours} h",
+                                absence.person, absence.type_name
+                            ),
+                        }
+                    }
+                    _ => Mark {
+                        tone,
+                        text: short,
+                        title: format!("{} · {}", absence.person, absence.type_name),
+                    },
+                }
             });
         holidays.chain(people).collect()
     });
