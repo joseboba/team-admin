@@ -12,6 +12,7 @@ pub mod forms;
 pub mod health;
 pub mod holidays;
 pub mod home;
+pub mod metrics;
 pub mod quotas;
 pub mod releases;
 pub mod roadmap;

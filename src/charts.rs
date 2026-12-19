@@ -39,6 +39,19 @@ pub fn decimal(value: f64, places: usize) -> String {
     }
 }
 
+pub fn amount(value: f64) -> String {
+    let text = format!("{:.2}", value.abs());
+    let text = text
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .replace('.', ",");
+    if value < 0.0 && text != "0" {
+        format!("−{text}")
+    } else {
+        text
+    }
+}
+
 pub fn signed(value: f64, places: usize) -> String {
     let text = decimal(value, places);
     if value > 0.0 && text.chars().any(|c| c.is_ascii_digit() && c != '0') {
@@ -70,6 +83,7 @@ fn truncate(text: &str, max: usize) -> String {
 
 pub struct GridLine {
     pub pos: f64,
+    pub text_pos: f64,
     pub label: String,
     pub strong: bool,
 }
@@ -138,9 +152,11 @@ pub struct LineChart {
     pub width: f64,
     pub height: f64,
     pub left: f64,
+    pub tick_x: f64,
     pub plot_right: f64,
     pub top: f64,
     pub plot_bottom: f64,
+    pub plot_h: f64,
     pub has_data: bool,
     pub grid: Vec<GridLine>,
     pub x_labels: Vec<AxisLabel>,
@@ -183,6 +199,7 @@ pub fn line_chart(spec: LineSpec) -> LineChart {
             let value = spec.step * index as f64;
             GridLine {
                 pos: round1(y_at(value)),
+                text_pos: round1(y_at(value) + 4.0),
                 label: decimal(value, 0),
                 strong: index == 0,
             }
@@ -310,9 +327,11 @@ pub fn line_chart(spec: LineSpec) -> LineChart {
         width: spec.width,
         height: spec.height,
         left: LINE_LEFT,
+        tick_x: LINE_LEFT - 10.0,
         plot_right: round1(LINE_LEFT + plot_w),
         top: LINE_TOP,
         plot_bottom: round1(LINE_TOP + plot_h),
+        plot_h: round1(plot_h),
         grid,
         x_labels,
         lines,
@@ -349,6 +368,7 @@ pub struct BarChart {
     pub plot_left: f64,
     pub grid_top: f64,
     pub grid_bottom: f64,
+    pub tick_y: f64,
     pub has_data: bool,
     pub grid: Vec<GridLine>,
     pub rows: Vec<BarRow>,
@@ -387,6 +407,7 @@ pub fn bar_chart(title: &str, specs: Vec<BarSpec>, tip_title: &str, head: Vec<St
             let value = step * index as f64;
             GridLine {
                 pos: round1(BAR_LABEL_W + BAR_PLOT_W * value / max),
+                text_pos: 0.0,
                 label: decimal(value, 0),
                 strong: index == 0,
             }
@@ -420,6 +441,7 @@ pub fn bar_chart(title: &str, specs: Vec<BarSpec>, tip_title: &str, head: Vec<St
         plot_left: BAR_LABEL_W,
         grid_top: BAR_TOP - 4.0,
         grid_bottom: round1(BAR_TOP + plot_h + 4.0),
+        tick_y: round1(BAR_TOP + plot_h + 18.0),
         has_data: max_value > 0.0,
         grid,
         rows,
@@ -465,6 +487,7 @@ pub struct StackedChart {
     pub width: f64,
     pub height: f64,
     pub plot_left: f64,
+    pub tick_x: f64,
     pub plot_right: f64,
     pub label_y: f64,
     pub hit_y: f64,
@@ -491,6 +514,7 @@ pub fn stacked_chart(title: &str, specs: Vec<ColumnSpec>, head: Vec<String>) -> 
             let value = step * index as f64;
             GridLine {
                 pos: round1(y_at(value)),
+                text_pos: round1(y_at(value) + 4.0),
                 label: decimal(value, 0),
                 strong: index == 0,
             }
@@ -535,6 +559,7 @@ pub fn stacked_chart(title: &str, specs: Vec<ColumnSpec>, head: Vec<String>) -> 
         width: COLUMN_LEFT + COLUMN_PLOT_W + 24.0,
         height,
         plot_left: COLUMN_LEFT,
+        tick_x: COLUMN_LEFT - 8.0,
         plot_right: COLUMN_LEFT + COLUMN_PLOT_W,
         label_y: height - 8.0,
         hit_y: COLUMN_TOP,
@@ -726,6 +751,14 @@ mod tests {
         assert_eq!(decimal(-0.04, 1), "0,0");
         assert_eq!(signed(1.4, 1), "+1,4");
         assert_eq!(signed(0.0, 1), "0,0");
+    }
+
+    #[test]
+    fn amounts_drop_trailing_zeros() {
+        assert_eq!(amount(5.0), "5");
+        assert_eq!(amount(5.5), "5,5");
+        assert_eq!(amount(11.75), "11,75");
+        assert_eq!(amount(0.0), "0");
     }
 
     #[test]
