@@ -1,0 +1,17 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{% if editing %}/admin/absence-types/{{ id }}{% else %}/admin/absence-types{% endif %}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar tipo de ausencia{% else %}Nuevo tipo de ausencia{% endif %}</h2>
+    {{ ui::general(errors) }}
+    {{ ui::input("text", "name", "Nombre", name, errors, false, "off") }}
+    <div class="row">
+        {{ ui::select("measure", "Se mide en", measures, errors) }}
+        {{ ui::select("quota_period", "Periodo del cupo", periods, errors) }}
+    </div>
+    {% if locked %}<p class="hint">El tipo ya tiene ausencias o cupos: no puede pasar de horas a días ni cambiar su periodo.</p>{% endif %}
+    {{ ui::colors("color", color, false, "Color en el calendario") }}
+    {% if editing %}{{ ui::switch("active", "Disponible para solicitudes nuevas", active) }}{% endif %}
+    <div class="dacts">
+        <a class="btn is-text" href="/admin/absence-types" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear tipo{% endif %}</button>
+    </div>
+</form>

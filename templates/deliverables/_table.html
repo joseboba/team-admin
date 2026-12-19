@@ -1,3 +1,4 @@
+<section id="zone">
 {% if rows.is_empty() %}
 <div class="empty">
     <strong>Sin entregables</strong>
@@ -14,6 +15,7 @@
                 <th scope="col">Release</th>
                 <th scope="col">Comprometida</th>
                 <th scope="col">Interna</th>
+                <th scope="col" class="acts"><span class="visually-hidden">Acciones</span></th>
             </tr>
         </thead>
         <tbody>
@@ -25,9 +27,14 @@
                 <td>{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
                 <td class="nowrap">{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>
                 <td class="nowrap">{% let cell = row.internal %}{% include "deliverables/_date.html" %}</td>
+                <td class="acts">
+                    {% if row.can_edit %}<a class="icon" href="/deliverables/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.title }}">{% include "icons/edit.html" %}</a>{% endif %}
+                    {% if row.can_cancel %}<a class="icon is-danger" href="/deliverables/{{ row.id }}/delete" data-dialog aria-label="Cancelar {{ row.title }}">{% include "icons/block.html" %}</a>{% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
 {% endif %}
+</section>

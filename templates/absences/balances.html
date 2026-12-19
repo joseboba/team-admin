@@ -3,13 +3,12 @@
 {% block content %}
 <div class="page-head">
     <div><h1>Saldos del equipo {{ year }}</h1><p>Cupo, uso y saldo de cada persona por tipo de ausencia.</p></div>
-    <form method="get" action="/absences/balances" class="form-inline">
-        <div class="field">
-            <label for="year">Año</label>
-            <input id="year" name="year" type="number" value="{{ year }}" min="2000" max="2100">
-        </div>
+    <form method="get" action="/absences/balances" class="filter-bar">
+        <div class="tf up"><input id="f-year" name="year" type="number" value="{{ year }}" min="2000" max="2100" placeholder=" "><label for="f-year">Año</label></div>
         <button type="submit" class="btn is-quiet">Ver</button>
     </form>
 </div>
+<div id="zone">
 {% include "absences/_balances.html" %}
+</div>
 {% endblock %}

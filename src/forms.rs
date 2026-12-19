@@ -1,7 +1,8 @@
-use time::Date;
 use time::macros::format_description;
+use time::{Date, Time};
 
 use crate::error::AppError;
+use crate::ui::COLORS;
 
 pub fn opt_text(value: &str) -> Option<String> {
     let trimmed = value.trim();
@@ -90,4 +91,27 @@ pub fn country_code(value: &str) -> Result<String, AppError> {
     } else {
         Err(AppError::Validation("El país no es válido".to_string()))
     }
+}
+
+pub fn opt_color(value: &str) -> Result<Option<String>, AppError> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if COLORS.contains(&value) {
+        Ok(Some(value.to_string()))
+    } else {
+        Err(AppError::Validation("El color no es válido".to_string()))
+    }
+}
+
+pub fn color(value: &str) -> Result<String, AppError> {
+    opt_color(value)?.ok_or_else(|| AppError::Validation("Elige un color".to_string()))
+}
+
+pub fn parse_time(value: &str) -> Result<Time, AppError> {
+    let value = value.trim();
+    Time::parse(value, format_description!("[hour]:[minute]"))
+        .or_else(|_| Time::parse(value, format_description!("[hour]:[minute]:[second]")))
+        .map_err(|_| AppError::Validation("La hora no es válida, usa HH:MM".to_string()))
 }

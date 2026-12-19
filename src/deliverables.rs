@@ -2,17 +2,18 @@ use askama::Template;
 use askama_web::WebTemplate;
 use axum::Form;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use sqlx::{FromRow, PgConnection, PgPool};
 use time::Date;
 
-use crate::auth::{AnyRole, Auth, DevOnly, Nav, Role, TlOnly, TlOrDev};
-use crate::calendar::Dates;
+use crate::auth::{AnyRole, Auth, CurrentUser, DevOnly, Nav, Role, TlOnly, TlOrDev};
+use crate::calendar::{self, Dates};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
+use crate::ui::{self, Choice, Errors, Htmx, Picker, choice};
 
 const MAX_ESTIMATE: f64 = 9999.9;
 const MAX_NOTE: usize = 1000;
@@ -267,20 +268,6 @@ pub fn status_tone(status: &str) -> &'static str {
         .map_or("is-neutral", |(_, _, tone)| tone)
 }
 
-pub struct Choice {
-    value: String,
-    label: String,
-    selected: bool,
-}
-
-fn choice(value: impl ToString, label: impl ToString, selected: bool) -> Choice {
-    Choice {
-        value: value.to_string(),
-        label: label.to_string(),
-        selected,
-    }
-}
-
 fn status_choices(selected: Option<&str>, allow_cancelled: bool) -> Vec<Choice> {
     STATUSES
         .iter()
@@ -299,13 +286,6 @@ fn category_choices(selected: Option<&str>) -> Vec<Choice> {
                 selected == Some(category.as_str()),
             )
         })
-        .collect()
-}
-
-fn field_choices() -> Vec<Choice> {
-    [DateField::Committed, DateField::Internal]
-        .into_iter()
-        .map(|field| choice(field.as_str(), field.label(), false))
         .collect()
 }
 
@@ -341,6 +321,8 @@ pub struct ListRow {
     release: Option<String>,
     committed: DateCell,
     internal: DateCell,
+    can_edit: bool,
+    can_cancel: bool,
 }
 
 pub struct HistoryRow {
@@ -378,6 +360,7 @@ pub struct ListPage {
     owners: Vec<Choice>,
     releases: Vec<Choice>,
     statuses: Vec<Choice>,
+    no_errors: Errors,
 }
 
 #[derive(Template, WebTemplate)]
@@ -409,26 +392,54 @@ pub struct DetailPage {
     is_tl: bool,
     can_propose: bool,
     can_set_status: bool,
+    can_cancel: bool,
     history: Vec<HistoryRow>,
     requests: Vec<RequestLine>,
-    field_choices: Vec<Choice>,
-    categories: Vec<Choice>,
-    statuses: Vec<Choice>,
 }
 
-#[derive(Template, WebTemplate)]
+#[derive(Template)]
 #[template(path = "deliverables/form.html")]
-pub struct FormPage {
-    nav: Option<Nav>,
+pub struct DeliverableForm {
     editing: bool,
     jira_linked: bool,
-    id: i64,
-    title: String,
-    pap_key: String,
-    estimate: String,
+    action: String,
+    cancel_href: String,
+    picker: Option<Picker>,
     owners: Vec<Choice>,
     releases: Vec<Choice>,
     statuses: Vec<Choice>,
+    fields: DeliverableFields,
+    errors: Errors,
+}
+
+#[derive(Template)]
+#[template(path = "deliverables/dates_form.html")]
+pub struct DatesDialog {
+    action: String,
+    cancel_href: String,
+    title: &'static str,
+    submit_label: &'static str,
+    fields: Vec<Choice>,
+    categories: Vec<Choice>,
+    new_date: String,
+    reason_note: String,
+    errors: Errors,
+}
+
+#[derive(Template)]
+#[template(path = "deliverables/status_form.html")]
+pub struct StatusDialog {
+    id: i64,
+    statuses: Vec<Choice>,
+    errors: Errors,
+}
+
+#[derive(Template)]
+#[template(path = "date_requests/approve_form.html")]
+pub struct ApproveDialog {
+    row: RequestLine,
+    internal_date: String,
+    errors: Errors,
 }
 
 #[derive(Template, WebTemplate)]
@@ -446,39 +457,45 @@ pub struct ListQuery {
 }
 
 #[derive(Deserialize)]
-pub struct CreateForm {
-    title: String,
-    pap_key: String,
-    estimate_days: String,
-    owner_id: String,
-    release_id: String,
-    status: String,
-    committed_date: String,
-    internal_date: String,
+pub struct NewQuery {
+    pub date: Option<String>,
 }
 
-#[derive(Deserialize)]
-pub struct UpdateForm {
+#[derive(Deserialize, Default, Clone)]
+pub struct DeliverableFields {
     #[serde(default)]
-    title: String,
+    pub title: String,
     #[serde(default)]
-    pap_key: String,
+    pub pap_key: String,
     #[serde(default)]
-    estimate_days: String,
+    pub estimate_days: String,
     #[serde(default)]
-    owner_id: String,
+    pub owner_id: String,
     #[serde(default)]
-    release_id: String,
+    pub release_id: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub committed_date: String,
+    #[serde(default)]
+    pub internal_date: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub picker: String,
 }
 
 #[derive(Deserialize)]
 pub struct StatusForm {
+    #[serde(default)]
     status: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct DatesForm {
+    #[serde(default)]
     field: String,
+    #[serde(default)]
     new_date: String,
     #[serde(default)]
     reason_category: String,
@@ -517,6 +534,7 @@ struct EditRecord {
     estimate_days: Option<f64>,
     owner_id: Option<i64>,
     release_id: Option<i64>,
+    color: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -611,6 +629,20 @@ pub async fn pending_requests(pool: &PgPool) -> Result<i64, AppError> {
     )
 }
 
+fn with_blank(mut choices: Vec<Choice>, label: &str) -> Vec<Choice> {
+    let none_selected = !choices.iter().any(|option| option.selected);
+    choices.insert(0, choice("", label, none_selected));
+    choices
+}
+
+fn detail_href(id: i64) -> String {
+    format!("/deliverables/{id}")
+}
+
+pub fn cancellable(status: &str, jira_linked: bool) -> bool {
+    !jira_linked && !matches!(status, "cancelled" | "delivered")
+}
+
 pub async fn list(
     State(state): State<AppState>,
     Auth(user, _): Auth<AnyRole>,
@@ -625,6 +657,7 @@ pub async fn list(
     {
         return Err(AppError::Validation("El estado no es válido".to_string()));
     }
+    let is_tl = user.role == Role::Tl;
     let dates = Dates::load(&state.pool).await?;
     let records: Vec<ListRecord> = sqlx::query_as(
         "select d.id, d.title, d.jira_key, d.status, u.name as owner, r.name as release,
@@ -650,6 +683,8 @@ pub async fn list(
             status_tone: status_tone(&record.status),
             committed: date_cell(dates, record.committed_date, record.original_committed),
             internal: date_cell(dates, record.internal_date, None),
+            can_edit: is_tl,
+            can_cancel: is_tl && cancellable(&record.status, record.jira_key.is_some()),
             title: record.title,
             jira_key: record.jira_key,
             owner: record.owner,
@@ -661,31 +696,14 @@ pub async fn list(
     }
     Ok(ListPage {
         nav: user.nav(),
-        is_tl: user.role == Role::Tl,
+        is_tl,
         rows,
-        owners: owner_choices(&state.pool, owner).await?,
-        releases: release_choices(&state.pool, release).await?,
-        statuses: status_choices(status, true),
+        owners: with_blank(owner_choices(&state.pool, owner).await?, "Todos"),
+        releases: with_blank(release_choices(&state.pool, release).await?, "Todos"),
+        statuses: with_blank(status_choices(status, true), "Todos"),
+        no_errors: Errors::default(),
     }
     .into_response())
-}
-
-pub async fn new_form(
-    State(state): State<AppState>,
-    Auth(user, _): Auth<TlOnly>,
-) -> Result<FormPage, AppError> {
-    Ok(FormPage {
-        nav: user.nav(),
-        editing: false,
-        jira_linked: false,
-        id: 0,
-        title: String::new(),
-        pap_key: String::new(),
-        estimate: String::new(),
-        owners: owner_choices(&state.pool, None).await?,
-        releases: release_choices(&state.pool, None).await?,
-        statuses: status_choices(Some("todo"), true),
-    })
 }
 
 fn pap_key(value: &str) -> Result<Option<String>, AppError> {
@@ -718,147 +736,328 @@ fn known_status(value: &str) -> Result<&str, AppError> {
         .ok_or_else(|| AppError::Validation("El estado no es válido".to_string()))
 }
 
+async fn render_form(
+    state: &AppState,
+    viewer: &CurrentUser,
+    htmx: bool,
+    status: StatusCode,
+    fields: DeliverableFields,
+    editing: Option<(i64, bool)>,
+    errors: Errors,
+) -> Result<Response, AppError> {
+    let owner = forms::opt_id(&fields.owner_id).ok().flatten();
+    let release = forms::opt_id(&fields.release_id).ok().flatten();
+    let status_value = if fields.status.is_empty() {
+        "todo"
+    } else {
+        &fields.status
+    };
+    let picker = (viewer.role == Role::Tl && editing.is_none() && fields.picker == "1")
+        .then(|| ui::picker("deliverable", &fields.committed_date));
+    let form = DeliverableForm {
+        editing: editing.is_some(),
+        jira_linked: editing.is_some_and(|(_, linked)| linked),
+        action: editing.map_or_else(
+            || "/deliverables".to_string(),
+            |(id, _)| format!("/deliverables/{id}"),
+        ),
+        cancel_href: if fields.picker == "1" {
+            "/".to_string()
+        } else {
+            "/deliverables".to_string()
+        },
+        picker,
+        owners: with_blank(owner_choices(&state.pool, owner).await?, "Sin responsable"),
+        releases: with_blank(release_choices(&state.pool, release).await?, "Sin release"),
+        statuses: status_choices(Some(status_value), true),
+        fields,
+        errors,
+    };
+    let title = if editing.is_some() {
+        "Editar entregable"
+    } else if form.picker.is_some() {
+        "Nueva actividad"
+    } else {
+        "Nuevo entregable"
+    };
+    ui::dialog(htmx, viewer.nav(), title, status, &form)
+}
+
+pub async fn new_form_for(
+    state: &AppState,
+    viewer: &CurrentUser,
+    htmx: bool,
+    date: Option<String>,
+    picker: bool,
+) -> Result<Response, AppError> {
+    let fields = DeliverableFields {
+        committed_date: date
+            .filter(|value| forms::parse_date(value).is_ok())
+            .unwrap_or_default(),
+        status: "todo".to_string(),
+        picker: if picker {
+            "1".to_string()
+        } else {
+            String::new()
+        },
+        ..DeliverableFields::default()
+    };
+    render_form(
+        state,
+        viewer,
+        htmx,
+        StatusCode::OK,
+        fields,
+        None,
+        Errors::default(),
+    )
+    .await
+}
+
+pub async fn new_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Query(query): Query<NewQuery>,
+) -> Result<Response, AppError> {
+    new_form_for(&state, &user, htmx, query.date, false).await
+}
+
 pub async fn create(
     State(state): State<AppState>,
     Auth(user, _): Auth<TlOnly>,
-    Form(form): Form<CreateForm>,
-) -> Result<Redirect, AppError> {
-    let title = forms::required_text(&form.title, "El título", 300)?;
-    let pap = pap_key(&form.pap_key)?;
-    let estimate = estimate(&form.estimate_days)?;
-    let owner = forms::opt_id(&form.owner_id)?;
-    let release = forms::opt_id(&form.release_id)?;
-    let status = known_status(&form.status)?;
-    let committed = forms::opt_date(&form.committed_date)?;
-    let internal = forms::opt_date(&form.internal_date)?;
+    Htmx(htmx): Htmx,
+    Form(fields): Form<DeliverableFields>,
+) -> Result<Response, AppError> {
+    let mut errors = Errors::default();
+    let title = errors.check(
+        "title",
+        forms::required_text(&fields.title, "El título", 300),
+    );
+    let pap = errors.check("pap_key", pap_key(&fields.pap_key));
+    let estimate = errors.check("estimate_days", estimate(&fields.estimate_days));
+    let owner = errors.check("owner_id", forms::opt_id(&fields.owner_id));
+    let release = errors.check("release_id", forms::opt_id(&fields.release_id));
+    let status = if fields.status.is_empty() {
+        Some("todo")
+    } else {
+        errors.check("status", known_status(&fields.status))
+    };
+    let committed = errors.check("committed_date", forms::opt_date(&fields.committed_date));
+    let internal = errors.check("internal_date", forms::opt_date(&fields.internal_date));
+    let color = errors.check("color", forms::opt_color(&fields.color));
     if let (Some(committed), Some(internal)) = (committed, internal)
+        && let (Some(committed), Some(internal)) = (committed, internal)
         && internal > committed
     {
-        return Err(AppError::Validation(
+        errors.add(
+            "internal_date",
             "La fecha interna no puede ser posterior a la comprometida".to_string(),
-        ));
+        );
     }
-    let mut tx = state.pool.begin().await?;
-    let id: i64 = sqlx::query_scalar(
-        "insert into deliverables (title, pap_key, estimate_days, owner_id, release_id, status, delivered_on)
-         values ($1, $2, $3::text::numeric, $4, $5, $6, case when $6 = 'delivered' then current_date end)
-         returning id",
-    )
-    .bind(title)
-    .bind(pap)
-    .bind(estimate)
-    .bind(owner)
-    .bind(release)
-    .bind(status)
-    .fetch_one(&mut *tx)
-    .await?;
-    for (field, date) in [
-        (DateField::Committed, committed),
-        (DateField::Internal, internal),
-    ] {
-        if let Some(date) = date {
-            apply_date_change(
-                &mut tx,
-                id,
-                field,
-                date,
-                Reason::Initial,
-                ChangeSource::Portal,
-                Some(user.id),
-            )
-            .await?;
+    if errors.is_empty()
+        && let (
+            Some(title),
+            Some(pap),
+            Some(estimate),
+            Some(owner),
+            Some(release),
+            Some(status),
+            Some(committed),
+            Some(internal),
+            Some(color),
+        ) = (
+            title, pap, estimate, owner, release, status, committed, internal, color,
+        )
+    {
+        let mut tx = state.pool.begin().await?;
+        let id: i64 = sqlx::query_scalar(
+            "insert into deliverables (title, pap_key, estimate_days, owner_id, release_id, status, delivered_on, color)
+             values ($1, $2, $3::text::numeric, $4, $5, $6, case when $6 = 'delivered' then current_date end, $7)
+             returning id",
+        )
+        .bind(title)
+        .bind(pap)
+        .bind(estimate)
+        .bind(owner)
+        .bind(release)
+        .bind(status)
+        .bind(color)
+        .fetch_one(&mut *tx)
+        .await?;
+        for (field, date) in [
+            (DateField::Committed, committed),
+            (DateField::Internal, internal),
+        ] {
+            if let Some(date) = date {
+                apply_date_change(
+                    &mut tx,
+                    id,
+                    field,
+                    date,
+                    Reason::Initial,
+                    ChangeSource::Portal,
+                    Some(user.id),
+                )
+                .await?;
+            }
         }
+        tx.commit().await?;
+        let fallback = match committed {
+            Some(date) if fields.picker == "1" => {
+                format!("/?month={}", calendar::month_key(date))
+            }
+            _ => detail_href(id),
+        };
+        return Ok(ui::saved(htmx, "Entregable creado", &fallback));
     }
-    tx.commit().await?;
-    Ok(Redirect::to(&format!("/deliverables/{id}")))
+    render_form(
+        &state,
+        &user,
+        htmx,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        fields,
+        None,
+        errors,
+    )
+    .await
 }
 
-pub async fn edit_form(
-    State(state): State<AppState>,
-    Auth(user, _): Auth<TlOnly>,
-    Path(id): Path<i64>,
-) -> Result<FormPage, AppError> {
+async fn edit_fields(state: &AppState, id: i64) -> Result<(DeliverableFields, bool), AppError> {
     let record: Option<EditRecord> = sqlx::query_as(
-        "select title, jira_key, pap_key, estimate_days::float8 as estimate_days, owner_id, release_id
+        "select title, jira_key, pap_key, estimate_days::float8 as estimate_days, owner_id,
+            release_id, color
          from deliverables where id = $1",
     )
     .bind(id)
     .fetch_optional(&state.pool)
     .await?;
     let record = record.ok_or(AppError::NotFound)?;
-    Ok(FormPage {
-        nav: user.nav(),
-        editing: true,
-        jira_linked: record.jira_key.is_some(),
-        id,
+    let fields = DeliverableFields {
         title: record.title,
         pap_key: record.pap_key.unwrap_or_default(),
-        estimate: record
+        estimate_days: record
             .estimate_days
             .map(|value| value.to_string())
             .unwrap_or_default(),
-        owners: owner_choices(&state.pool, record.owner_id).await?,
-        releases: release_choices(&state.pool, record.release_id).await?,
-        statuses: Vec::new(),
-    })
+        owner_id: record
+            .owner_id
+            .map(|value| value.to_string())
+            .unwrap_or_default(),
+        release_id: record
+            .release_id
+            .map(|value| value.to_string())
+            .unwrap_or_default(),
+        color: record.color.unwrap_or_default(),
+        ..DeliverableFields::default()
+    };
+    Ok((fields, record.jira_key.is_some()))
+}
+
+pub async fn edit_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let (fields, linked) = edit_fields(&state, id).await?;
+    render_form(
+        &state,
+        &user,
+        htmx,
+        StatusCode::OK,
+        fields,
+        Some((id, linked)),
+        Errors::default(),
+    )
+    .await
 }
 
 pub async fn update(
     State(state): State<AppState>,
-    Auth(_, _): Auth<TlOnly>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
     Path(id): Path<i64>,
-    Form(form): Form<UpdateForm>,
-) -> Result<Redirect, AppError> {
+    Form(fields): Form<DeliverableFields>,
+) -> Result<Response, AppError> {
     let jira_key: Option<Option<String>> =
         sqlx::query_scalar("select jira_key from deliverables where id = $1")
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
-    let jira_key = jira_key.ok_or(AppError::NotFound)?;
-    let pap = pap_key(&form.pap_key)?;
-    let estimate = estimate(&form.estimate_days)?;
-    if jira_key.is_some() {
-        sqlx::query(
-            "update deliverables set pap_key = $2, estimate_days = $3::text::numeric where id = $1",
-        )
-        .bind(id)
-        .bind(pap)
-        .bind(estimate)
-        .execute(&state.pool)
-        .await?;
+    let linked = jira_key.ok_or(AppError::NotFound)?.is_some();
+    let mut errors = Errors::default();
+    let pap = errors.check("pap_key", pap_key(&fields.pap_key));
+    let estimate = errors.check("estimate_days", estimate(&fields.estimate_days));
+    let color = errors.check("color", forms::opt_color(&fields.color));
+    let own = if linked {
+        Some(None)
     } else {
-        let title = forms::required_text(&form.title, "El título", 300)?;
-        sqlx::query(
-            "update deliverables
-             set title = $2, pap_key = $3, estimate_days = $4::text::numeric, owner_id = $5, release_id = $6
-             where id = $1",
-        )
-        .bind(id)
-        .bind(title)
-        .bind(pap)
-        .bind(estimate)
-        .bind(forms::opt_id(&form.owner_id)?)
-        .bind(forms::opt_id(&form.release_id)?)
-        .execute(&state.pool)
-        .await?;
+        let title = errors.check(
+            "title",
+            forms::required_text(&fields.title, "El título", 300),
+        );
+        let owner = errors.check("owner_id", forms::opt_id(&fields.owner_id));
+        let release = errors.check("release_id", forms::opt_id(&fields.release_id));
+        match (title, owner, release) {
+            (Some(title), Some(owner), Some(release)) => Some(Some((title, owner, release))),
+            _ => None,
+        }
+    };
+    if let (Some(pap), Some(estimate), Some(color), Some(own)) = (pap, estimate, color, own) {
+        match own {
+            None => {
+                sqlx::query(
+                    "update deliverables set pap_key = $2, estimate_days = $3::text::numeric, color = $4
+                     where id = $1",
+                )
+                .bind(id)
+                .bind(pap)
+                .bind(estimate)
+                .bind(color)
+                .execute(&state.pool)
+                .await?;
+            }
+            Some((title, owner, release)) => {
+                sqlx::query(
+                    "update deliverables
+                     set title = $2, pap_key = $3, estimate_days = $4::text::numeric, owner_id = $5,
+                         release_id = $6, color = $7
+                     where id = $1",
+                )
+                .bind(id)
+                .bind(title)
+                .bind(pap)
+                .bind(estimate)
+                .bind(owner)
+                .bind(release)
+                .bind(color)
+                .execute(&state.pool)
+                .await?;
+            }
+        }
+        return Ok(ui::saved(htmx, "Entregable actualizado", &detail_href(id)));
     }
-    Ok(Redirect::to(&format!("/deliverables/{id}")))
+    render_form(
+        &state,
+        &user,
+        htmx,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        fields,
+        Some((id, linked)),
+        errors,
+    )
+    .await
 }
 
-pub async fn update_status(
-    State(state): State<AppState>,
-    Auth(user, _): Auth<TlOrDev>,
-    Path(id): Path<i64>,
-    Form(form): Form<StatusForm>,
-) -> Result<Redirect, AppError> {
-    let row: Option<(Option<String>, Option<i64>)> =
-        sqlx::query_as("select jira_key, owner_id from deliverables where id = $1")
+async fn status_target(pool: &PgPool, user: &CurrentUser, id: i64) -> Result<String, AppError> {
+    let row: Option<(Option<String>, Option<i64>, String)> =
+        sqlx::query_as("select jira_key, owner_id, status from deliverables where id = $1")
             .bind(id)
-            .fetch_optional(&state.pool)
+            .fetch_optional(pool)
             .await?;
-    let (jira_key, owner) = row.ok_or(AppError::NotFound)?;
-    let status = known_status(&form.status)?;
-    if user.role == Role::Dev && (owner != Some(user.id) || status == "cancelled") {
+    let (jira_key, owner, status) = row.ok_or(AppError::NotFound)?;
+    if user.role == Role::Dev && owner != Some(user.id) {
         return Err(AppError::Forbidden);
     }
     if jira_key.is_some() {
@@ -866,54 +1065,260 @@ pub async fn update_status(
             "El estado de un entregable de Jira se sincroniza desde Jira".to_string(),
         ));
     }
-    sqlx::query(
-        "update deliverables
-         set status = $2,
-             delivered_on = case when $2 = 'delivered' then coalesce(delivered_on, current_date) end
-         where id = $1",
+    Ok(status)
+}
+
+pub async fn status_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOrDev>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let current = status_target(&state.pool, &user, id).await?;
+    let dialog = StatusDialog {
+        id,
+        statuses: status_choices(Some(&current), user.role == Role::Tl),
+        errors: Errors::default(),
+    };
+    ui::dialog(htmx, user.nav(), "Cambiar estado", StatusCode::OK, &dialog)
+}
+
+pub async fn update_status(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOrDev>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+    Form(form): Form<StatusForm>,
+) -> Result<Response, AppError> {
+    let current = status_target(&state.pool, &user, id).await?;
+    let mut errors = Errors::default();
+    if let Some(status) = errors.check("status", known_status(&form.status)) {
+        if user.role == Role::Dev && status == "cancelled" {
+            return Err(AppError::Forbidden);
+        }
+        sqlx::query(
+            "update deliverables
+             set status = $2,
+                 delivered_on = case when $2 = 'delivered' then coalesce(delivered_on, current_date) end
+             where id = $1",
+        )
+        .bind(id)
+        .bind(status)
+        .execute(&state.pool)
+        .await?;
+        return Ok(ui::saved(htmx, "Estado actualizado", &detail_href(id)));
+    }
+    let dialog = StatusDialog {
+        id,
+        statuses: status_choices(Some(&current), user.role == Role::Tl),
+        errors,
+    };
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Cambiar estado",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &dialog,
     )
-    .bind(id)
-    .bind(status)
-    .execute(&state.pool)
-    .await?;
-    Ok(Redirect::to(&format!("/deliverables/{id}")))
+}
+
+pub async fn delete_confirm(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let row: Option<(String, String, Option<String>)> =
+        sqlx::query_as("select title, status, jira_key from deliverables where id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let (title, status, jira_key) = row.ok_or(AppError::NotFound)?;
+    let mut confirm = ui::confirm_for(
+        format!("¿Cancelar «{title}»?"),
+        "El entregable pasa a Cancelado y se conserva con todo su historial de fechas. Sale del calendario.".to_string(),
+        format!("/deliverables/{id}/delete"),
+        "Cancelar entregable",
+        "/deliverables",
+    );
+    if !cancellable(&status, jira_key.is_some()) {
+        confirm.notice_only = true;
+        confirm.title = format!("«{title}» no se puede cancelar");
+        confirm.message = if jira_key.is_some() {
+            "Viene de Jira: su estado se sincroniza desde allá.".to_string()
+        } else if status == "delivered" {
+            "Ya fue entregado y se conserva en el historial.".to_string()
+        } else {
+            "Ya está cancelado.".to_string()
+        };
+    }
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Cancelar entregable",
+        StatusCode::OK,
+        &confirm,
+    )
+}
+
+pub async fn delete(
+    State(state): State<AppState>,
+    Auth(_, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("select status, jira_key from deliverables where id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let (status, jira_key) = row.ok_or(AppError::NotFound)?;
+    if !cancellable(&status, jira_key.is_some()) {
+        return Err(AppError::Conflict(
+            "Este entregable no se puede cancelar".to_string(),
+        ));
+    }
+    sqlx::query("update deliverables set status = 'cancelled' where id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+    Ok(ui::saved(htmx, "Entregable cancelado", &detail_href(id)))
+}
+
+fn dates_dialog(proposal: bool, id: i64, errors: Errors, form: &DatesForm) -> DatesDialog {
+    let selected = if form.field.is_empty() {
+        None
+    } else {
+        Some(form.field.as_str())
+    };
+    DatesDialog {
+        action: if proposal {
+            format!("/deliverables/{id}/date-requests")
+        } else {
+            format!("/deliverables/{id}/dates")
+        },
+        cancel_href: detail_href(id),
+        title: if proposal {
+            "Proponer un cambio de fecha"
+        } else {
+            "Cambiar una fecha"
+        },
+        submit_label: if proposal {
+            "Enviar propuesta"
+        } else {
+            "Cambiar fecha"
+        },
+        fields: [DateField::Committed, DateField::Internal]
+            .into_iter()
+            .map(|field| {
+                choice(
+                    field.as_str(),
+                    field.label(),
+                    selected == Some(field.as_str()),
+                )
+            })
+            .collect(),
+        categories: category_choices(
+            Some(&form.reason_category)
+                .filter(|value| !value.is_empty())
+                .map(String::as_str),
+        ),
+        new_date: form.new_date.clone(),
+        reason_note: form.reason_note.clone(),
+        errors,
+    }
+}
+
+pub async fn dates_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOrDev>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let owner: Option<Option<i64>> =
+        sqlx::query_scalar("select owner_id from deliverables where id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let owner = owner.ok_or(AppError::NotFound)?;
+    let proposal = user.role == Role::Dev;
+    if proposal && owner != Some(user.id) {
+        return Err(AppError::Forbidden);
+    }
+    let dialog = dates_dialog(proposal, id, Errors::default(), &DatesForm::default());
+    ui::dialog(htmx, user.nav(), dialog.title, StatusCode::OK, &dialog)
 }
 
 pub async fn change_dates(
     State(state): State<AppState>,
     Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
     Path(id): Path<i64>,
     Form(form): Form<DatesForm>,
-) -> Result<Redirect, AppError> {
-    let field = DateField::parse(&form.field)?;
-    let new_date = forms::parse_date(&form.new_date)?;
-    let mut tx = state.pool.begin().await?;
-    let (committed, internal) = current_dates(&mut tx, id).await?;
-    let old = match field {
-        DateField::Committed => committed,
-        DateField::Internal => internal,
-    };
-    let reason = reason_for(old, &form.reason_category, &form.reason_note)?;
-    apply_date_change(
-        &mut tx,
-        id,
-        field,
-        new_date,
-        reason,
-        ChangeSource::Portal,
-        Some(user.id),
+) -> Result<Response, AppError> {
+    let mut errors = Errors::default();
+    let field = errors.check("field", DateField::parse(&form.field));
+    let new_date = errors.check("new_date", forms::parse_date(&form.new_date));
+    if let (Some(field), Some(new_date)) = (field, new_date) {
+        let mut tx = state.pool.begin().await?;
+        let (committed, internal) = current_dates(&mut tx, id).await?;
+        let old = match field {
+            DateField::Committed => committed,
+            DateField::Internal => internal,
+        };
+        let category_ok = old.is_none()
+            || errors
+                .check(
+                    "reason_category",
+                    ReasonCategory::parse(&form.reason_category),
+                )
+                .is_some();
+        let reason = if category_ok {
+            errors.check(
+                "reason_note",
+                reason_for(old, &form.reason_category, &form.reason_note),
+            )
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            let applied = apply_date_change(
+                &mut tx,
+                id,
+                field,
+                new_date,
+                reason,
+                ChangeSource::Portal,
+                Some(user.id),
+            )
+            .await;
+            match applied {
+                Ok(_) => {
+                    tx.commit().await?;
+                    return Ok(ui::saved(htmx, "Fecha actualizada", &detail_href(id)));
+                }
+                Err(AppError::Validation(message)) => errors.set_general(message),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    let dialog = dates_dialog(false, id, errors, &form);
+    ui::dialog(
+        htmx,
+        user.nav(),
+        dialog.title,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &dialog,
     )
-    .await?;
-    tx.commit().await?;
-    Ok(Redirect::to(&format!("/deliverables/{id}")))
 }
 
 pub async fn create_request(
     State(state): State<AppState>,
     Auth(user, _): Auth<DevOnly>,
+    Htmx(htmx): Htmx,
     Path(id): Path<i64>,
     Form(form): Form<DatesForm>,
-) -> Result<Redirect, AppError> {
+) -> Result<Response, AppError> {
     let row: Option<(Option<i64>, Option<Date>, Option<Date>)> = sqlx::query_as(
         "select owner_id, committed_date, internal_date from deliverables where id = $1",
     )
@@ -924,34 +1329,60 @@ pub async fn create_request(
     if owner != Some(user.id) {
         return Err(AppError::Forbidden);
     }
-    let field = DateField::parse(&form.field)?;
-    let new_date = forms::parse_date(&form.new_date)?;
-    let old = match field {
-        DateField::Committed => committed,
-        DateField::Internal => internal,
-    };
-    if old == Some(new_date) {
-        return Err(AppError::Validation(
-            "La fecha propuesta es igual a la actual".to_string(),
-        ));
+    let mut errors = Errors::default();
+    let field = errors.check("field", DateField::parse(&form.field));
+    let new_date = errors.check("new_date", forms::parse_date(&form.new_date));
+    let category = errors.check(
+        "reason_category",
+        ReasonCategory::parse(&form.reason_category),
+    );
+    let note = errors.check(
+        "reason_note",
+        forms::required_text(&form.reason_note, "La nota", MAX_NOTE),
+    );
+    if let (Some(field), Some(new_date), Some(category), Some(note)) =
+        (field, new_date, category, note)
+    {
+        let old = match field {
+            DateField::Committed => committed,
+            DateField::Internal => internal,
+        };
+        if old == Some(new_date) {
+            errors.add(
+                "new_date",
+                "La fecha propuesta es igual a la actual".to_string(),
+            );
+        } else {
+            let inserted = sqlx::query(
+                "insert into date_change_requests
+                    (deliverable_id, field, old_date, new_date, source, reason_category, reason_note, requested_by)
+                 values ($1, $2, $3, $4, 'dev', $5, $6, $7)",
+            )
+            .bind(id)
+            .bind(field.as_str())
+            .bind(old)
+            .bind(new_date)
+            .bind(category.as_str())
+            .bind(note)
+            .bind(user.id)
+            .execute(&state.pool)
+            .await
+            .map_err(AppError::from);
+            match inserted {
+                Ok(_) => return Ok(ui::saved(htmx, "Propuesta enviada", &detail_href(id))),
+                Err(AppError::Validation(message)) => errors.set_general(message),
+                Err(error) => return Err(error),
+            }
+        }
     }
-    let category = ReasonCategory::parse(&form.reason_category)?;
-    let note = forms::required_text(&form.reason_note, "La nota", MAX_NOTE)?;
-    sqlx::query(
-        "insert into date_change_requests
-            (deliverable_id, field, old_date, new_date, source, reason_category, reason_note, requested_by)
-         values ($1, $2, $3, $4, 'dev', $5, $6, $7)",
+    let dialog = dates_dialog(true, id, errors, &form);
+    ui::dialog(
+        htmx,
+        user.nav(),
+        dialog.title,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &dialog,
     )
-    .bind(id)
-    .bind(field.as_str())
-    .bind(old)
-    .bind(new_date)
-    .bind(category.as_str())
-    .bind(note)
-    .bind(user.id)
-    .execute(&state.pool)
-    .await?;
-    Ok(Redirect::to(&format!("/deliverables/{id}")))
 }
 
 async fn history(pool: &PgPool, dates: Dates, id: i64) -> Result<Vec<HistoryRow>, AppError> {
@@ -1033,14 +1464,12 @@ pub async fn detail(
         is_tl,
         can_propose: user.role == Role::Dev && is_owner,
         can_set_status: !has_jira && (is_tl || (user.role == Role::Dev && is_owner)),
+        can_cancel: is_tl && cancellable(&record.status, has_jira),
         history: history(&state.pool, dates, id).await?,
         requests: requests
             .into_iter()
             .map(|request| request_line(dates, request))
             .collect(),
-        field_choices: field_choices(),
-        categories: category_choices(None),
-        statuses: status_choices(Some(&record.status), is_tl),
         title: record.title,
         jira_key: record.jira_key,
         jira_status: record.jira_status,
@@ -1070,12 +1499,46 @@ pub async fn requests_inbox(
     })
 }
 
-pub async fn approve_request(
+async fn pending_request(pool: &PgPool, id: i64) -> Result<RequestLine, AppError> {
+    let dates = Dates::load(pool).await?;
+    let record: Option<RequestRecord> = sqlx::query_as(concat!(
+        request_select!(),
+        " where r.id = $1 and r.status = 'pending'"
+    ))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    record
+        .map(|record| request_line(dates, record))
+        .ok_or(AppError::NotFound)
+}
+
+pub async fn approve_form(
     State(state): State<AppState>,
     Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
     Path(id): Path<i64>,
-    Form(form): Form<ApproveForm>,
-) -> Result<Redirect, AppError> {
+) -> Result<Response, AppError> {
+    let dialog = ApproveDialog {
+        row: pending_request(&state.pool, id).await?,
+        internal_date: String::new(),
+        errors: Errors::default(),
+    };
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Aprobar cambio de fecha",
+        StatusCode::OK,
+        &dialog,
+    )
+}
+
+async fn approve_in_tx(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+    form: &ApproveForm,
+) -> Result<(), AppError> {
     let mut tx = state.pool.begin().await?;
     let request: Option<(i64, String, Date, String)> = sqlx::query_as(
         "select deliverable_id, field, new_date, status from date_change_requests
@@ -1159,14 +1622,81 @@ pub async fn approve_request(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Redirect::to("/date-requests"))
+    Ok(())
+}
+
+pub async fn approve_request(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+    Form(form): Form<ApproveForm>,
+) -> Result<Response, AppError> {
+    match approve_in_tx(&state, &user, id, &form).await {
+        Ok(()) => Ok(ui::saved(
+            htmx,
+            "Cambio de fecha aprobado",
+            "/date-requests",
+        )),
+        Err(AppError::Validation(message)) => {
+            let mut errors = Errors::default();
+            errors.set_general(message);
+            let mut row = pending_request(&state.pool, id).await?;
+            row.categories = category_choices(
+                Some(&form.reason_category)
+                    .filter(|v| !v.is_empty())
+                    .map(String::as_str),
+            );
+            row.note = form.reason_note.clone();
+            let dialog = ApproveDialog {
+                row,
+                internal_date: form.internal_date,
+                errors,
+            };
+            ui::dialog(
+                htmx,
+                user.nav(),
+                "Aprobar cambio de fecha",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                &dialog,
+            )
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub async fn dismiss_confirm(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let row = pending_request(&state.pool, id).await?;
+    let confirm = ui::confirm_for(
+        "¿Descartar este cambio de fecha?".to_string(),
+        format!(
+            "«{}»: {} no cambia y la propuesta queda descartada.",
+            row.title, row.field_label
+        ),
+        format!("/date-requests/{id}/dismiss"),
+        "Descartar",
+        "/date-requests",
+    );
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Descartar cambio de fecha",
+        StatusCode::OK,
+        &confirm,
+    )
 }
 
 pub async fn dismiss_request(
     State(state): State<AppState>,
     Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
     Path(id): Path<i64>,
-) -> Result<Redirect, AppError> {
+) -> Result<Response, AppError> {
     let updated = sqlx::query(
         "update date_change_requests
          set status = 'dismissed', resolved_by = $2, resolved_at = now()
@@ -1188,5 +1718,5 @@ pub async fn dismiss_request(
             AppError::NotFound
         });
     }
-    Ok(Redirect::to("/date-requests"))
+    Ok(ui::saved(htmx, "Propuesta descartada", "/date-requests"))
 }

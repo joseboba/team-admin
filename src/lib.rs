@@ -1,8 +1,10 @@
+pub mod absence_types;
 pub mod absences;
 pub mod assets;
 pub mod auth;
 pub mod calendar;
 pub mod config;
+pub mod countries;
 pub mod deliverables;
 pub mod error;
 pub mod forms;
@@ -10,6 +12,7 @@ pub mod health;
 pub mod holidays;
 pub mod home;
 pub mod jira;
+pub mod quotas;
 pub mod releases;
 pub mod routes;
 pub mod security;

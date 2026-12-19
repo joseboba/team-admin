@@ -19,38 +19,17 @@
 </section>
 <section class="section">
     <h2>Configuración</h2>
-    <form method="post" action="/jira/config" class="form is-wide">
-        <div class="field">
-            <label for="jql">Consulta JQL</label>
-            <textarea id="jql" name="jql" rows="3">{{ jql }}</textarea>
-            <p class="hint">Se recomienda excluir las subtareas: AND issuetype not in subTaskIssueTypes().</p>
-        </div>
-        <div class="form-grid">
-            <div class="field">
-                <label for="enabled">Sincronización</label>
-                <select id="enabled" name="enabled">
-                    <option value="true"{% if enabled %} selected{% endif %}>Activada</option>
-                    <option value="false"{% if !enabled %} selected{% endif %}>Desactivada</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-grid">
-            <div class="field">
-                <label for="review_statuses">Estados en revisión</label>
-                <input id="review_statuses" name="review_statuses" type="text" value="{{ review }}">
-            </div>
-            <div class="field">
-                <label for="delivered_statuses">Estados de desarrollo entregado</label>
-                <input id="delivered_statuses" name="delivered_statuses" type="text" value="{{ delivered }}">
-            </div>
-            <div class="field">
-                <label for="cancelled_statuses">Estados cancelados</label>
-                <input id="cancelled_statuses" name="cancelled_statuses" type="text" value="{{ cancelled }}">
-            </div>
-        </div>
-        <p class="hint">Separa los nombres de estado con comas. Una tarea en categoría Hecho de Jira cuenta como entregada.</p>
-        <div class="actions"><button type="submit" class="btn">Guardar configuración</button></div>
-    </form>
+    <div class="config-card">
+        <form method="post" action="/jira/config" class="mform" novalidate>
+            <div class="tf"><textarea id="f-jql" name="jql" placeholder=" ">{{ jql }}</textarea><label for="f-jql">Consulta JQL</label><small>Se recomienda excluir las subtareas: AND issuetype not in subTaskIssueTypes().</small></div>
+            <div class="tf up"><select id="f-enabled" name="enabled"><option value="true"{% if enabled %} selected{% endif %}>Activada</option><option value="false"{% if !enabled %} selected{% endif %}>Desactivada</option></select><label for="f-enabled">Sincronización</label></div>
+            <div class="tf"><input id="f-review" name="review_statuses" type="text" value="{{ review }}" placeholder=" " autocomplete="off"><label for="f-review">Estados en revisión</label></div>
+            <div class="tf"><input id="f-delivered" name="delivered_statuses" type="text" value="{{ delivered }}" placeholder=" " autocomplete="off"><label for="f-delivered">Estados de desarrollo entregado</label></div>
+            <div class="tf"><input id="f-cancelled" name="cancelled_statuses" type="text" value="{{ cancelled }}" placeholder=" " autocomplete="off"><label for="f-cancelled">Estados cancelados</label></div>
+            <p class="hint">Separa los nombres de estado con comas. Una tarea en categoría Hecho de Jira cuenta como entregada.</p>
+            <div class="dacts"><button type="submit" class="btn">Guardar configuración</button></div>
+        </form>
+    </div>
 </section>
 <section class="section">
     <h2>Últimas corridas</h2>

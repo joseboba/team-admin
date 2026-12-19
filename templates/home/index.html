@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Portal de equipo{% endblock %}
+{% block content %}
+<div id="zone">
+    <div class="month-head">
+        <h1>{{ title }}</h1>
+        <a class="icon" href="{{ prev_href }}" hx-get="{{ prev_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true" aria-label="Mes anterior">{% include "icons/prev.html" %}</a>
+        <a class="icon" href="{{ next_href }}" hx-get="{{ next_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true" aria-label="Mes siguiente">{% include "icons/next.html" %}</a>
+        <a class="btn is-quiet" href="{{ today_href }}" hx-get="{{ today_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true">Hoy</a>
+    </div>
+    {% if let Some(status) = jira_status %}{% include "jira/_status.html" %}{% endif %}
+    <div class="filters" role="group" aria-label="Qué mostrar en el calendario">
+        {% for filter in filters %}<a class="fchip c-{{ filter.color }}" role="button" aria-pressed="{{ filter.on }}" href="{{ filter.href }}" hx-get="{{ filter.href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true"><span class="dot"></span>{{ filter.label }}</a>{% endfor %}
+    </div>
+    <div class="calendar">
+        <div class="calendar-main">
+            <div class="dow" aria-hidden="true">{% for name in weekdays %}<span>{{ name }}</span>{% endfor %}</div>
+            <div class="month-grid">
+                {% for day in days %}{% if day.filler %}<span class="day off"></span>{% else %}<button type="button" class="day{% if day.weekend %} wk{% endif %}{% if day.today %} today{% endif %}" aria-pressed="{{ day.selected }}" aria-label="{{ day.label }}" data-date="{{ day.date }}" hx-get="{{ day.href }}" hx-target="#day-panel" hx-swap="outerHTML"><b>{{ day.number }}</b>{% for mark in day.marks %}<span class="ev c-{{ mark.color }}{% if mark.pending %} pend{% endif %}{% if mark.more %} more{% endif %}" title="{{ mark.title }}"><span>{{ mark.text }}</span></span>{% endfor %}</button>{% endif %}{% endfor %}
+            </div>
+        </div>
+        {{ panel_html|safe }}
+    </div>
+    <input type="hidden" id="selected-day" name="date" value="{{ selected }}">
+    {% if can_create %}<a class="fab" href="/calendar/new" data-dialog data-selected-day>{% include "icons/add.html" %}<span>{{ create_label }}</span></a>{% endif %}
+</div>
+{% endblock %}

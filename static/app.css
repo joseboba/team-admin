@@ -640,6 +640,10 @@ dialog[open]::backdrop { background: rgba(5, 9, 18, 0.62); }
 .item small { grid-column: 2; color: var(--text-muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
 .item .chip { margin-right: 6px; }
 .item .acts { grid-row: 1 / span 2; grid-column: 3; display: flex; }
+.item:nth-child(2) { animation-delay: 40ms; }
+.item:nth-child(3) { animation-delay: 80ms; }
+.item:nth-child(4) { animation-delay: 120ms; }
+.item:nth-child(n+5) { animation-delay: 160ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
 .panel .empty { padding: 20px 4px; background: none; }

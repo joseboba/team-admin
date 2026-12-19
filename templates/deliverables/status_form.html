@@ -1,0 +1,10 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="/deliverables/{{ id }}/status" class="mform" novalidate>
+    <h2 id="modal-title">Cambiar estado</h2>
+    {{ ui::general(errors) }}
+    {{ ui::select("status", "Estado", statuses, errors) }}
+    <div class="dacts">
+        <a class="btn is-text" href="/deliverables/{{ id }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">Guardar estado</button>
+    </div>
+</form>

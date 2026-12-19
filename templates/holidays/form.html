@@ -1,0 +1,16 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{{ action }}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar festivo{% else %}{% if picker.is_some() %}Nueva actividad{% else %}Nuevo festivo{% endif %}{% endif %}</h2>
+    {% if let Some(picker) = picker %}{% include "ui/picker.html" %}{% endif %}
+    {{ ui::general(errors) }}
+    {{ ui::input("text", "name", "Nombre", fields.name, errors, false, "off") }}
+    <div class="row">
+        {{ ui::input("date", "day", "Día", fields.day, errors, true, "off") }}
+        {{ ui::select("country_code", "País", countries, errors) }}
+    </div>
+    {{ ui::colors("color", fields.color, true, "Color") }}
+    <div class="dacts">
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Marcar festivo{% endif %}</button>
+    </div>
+</form>

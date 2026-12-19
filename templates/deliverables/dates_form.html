@@ -1,0 +1,16 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{{ action }}" class="mform" novalidate>
+    <h2 id="modal-title">{{ title }}</h2>
+    {{ ui::general(errors) }}
+    <div class="row">
+        {{ ui::select("field", "Fecha", fields, errors) }}
+        {{ ui::input("date", "new_date", "Nueva fecha", new_date, errors, true, "off") }}
+    </div>
+    {{ ui::select("reason_category", "Categoría del motivo", categories, errors) }}
+    {{ ui::area("reason_note", "Nota", reason_note, errors) }}
+    <p class="hint">La nota es obligatoria al cambiar una fecha que ya existe. Una fecha vacía se registra como inicial.</p>
+    <div class="dacts">
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{{ submit_label }}</button>
+    </div>
+</form>

@@ -7,7 +7,8 @@ use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::state::AppState;
 use crate::{
-    absences, assets, auth, deliverables, health, holidays, home, jira, releases, security, users,
+    absence_types, absences, assets, auth, countries, deliverables, health, holidays, home, jira,
+    quotas, releases, security, users,
 };
 
 pub fn build_router(state: AppState) -> Router {
@@ -24,6 +25,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/login", get(auth::login_form).post(auth::login_submit))
         .route("/logout", post(auth::logout))
         .route("/", get(home::home))
+        .route("/calendar/day", get(home::day_panel))
+        .route("/calendar/new", get(home::new_activity))
         .route(
             "/account/password",
             get(auth::password_form).post(auth::password_submit),
@@ -35,34 +38,74 @@ pub fn build_router(state: AppState) -> Router {
             get(users::edit_form).post(users::update),
         )
         .route("/admin/users/{id}/role", post(users::change_role))
+        .route("/admin/users/{id}/disable", get(users::disable_confirm))
         .route("/admin/users/{id}/active", post(users::set_active))
         .route(
             "/admin/users/{id}/reset-password",
-            post(users::reset_password),
+            get(users::reset_confirm).post(users::reset_password),
         )
-        .route("/absences", get(absences::mine).post(absences::request))
-        .route("/absences/calendar", get(absences::calendar_page))
+        .route("/absences", get(absences::mine).post(absences::create))
+        .route("/absences/new", get(absences::new_form))
         .route("/absences/balances", get(absences::team_balances))
         .route("/absences/inbox", get(absences::inbox))
-        .route("/absences/{id}/cancel", post(absences::cancel))
+        .route("/absences/{id}", post(absences::update))
+        .route("/absences/{id}/edit", get(absences::edit_form))
+        .route(
+            "/absences/{id}/delete",
+            get(absences::delete_confirm).post(absences::delete),
+        )
         .route("/absences/{id}/approve", post(absences::approve))
         .route("/absences/{id}/reject", post(absences::reject))
+        .route("/absences/calendar", get(holidays::redirect_calendar))
         .route(
             "/admin/absence-types",
-            get(absences::types_list).post(absences::type_create),
+            get(absence_types::list).post(absence_types::create),
         )
-        .route("/admin/absence-types/{id}", post(absences::type_update))
+        .route("/admin/absence-types/new", get(absence_types::new_form))
+        .route("/admin/absence-types/{id}", post(absence_types::update))
         .route(
-            "/admin/quotas",
-            get(absences::quotas).post(absences::quota_save),
+            "/admin/absence-types/{id}/edit",
+            get(absence_types::edit_form),
         )
-        .route("/holidays", get(holidays::month_page))
-        .route("/admin/holidays", post(holidays::add))
-        .route("/admin/holidays/delete", post(holidays::remove))
-        .route("/admin/holidays/review", post(holidays::review))
+        .route(
+            "/admin/absence-types/{id}/delete",
+            get(absence_types::delete_confirm).post(absence_types::delete),
+        )
+        .route("/admin/quotas", get(quotas::list).post(quotas::create))
+        .route("/admin/quotas/new", get(quotas::new_form))
+        .route(
+            "/admin/quotas/{user_id}/{type_id}/{period}",
+            post(quotas::update),
+        )
+        .route(
+            "/admin/quotas/{user_id}/{type_id}/{period}/edit",
+            get(quotas::edit_form),
+        )
+        .route(
+            "/admin/quotas/{user_id}/{type_id}/{period}/delete",
+            get(quotas::delete_confirm).post(quotas::delete),
+        )
+        .route(
+            "/holidays",
+            get(holidays::redirect_calendar).post(holidays::create),
+        )
+        .route("/holidays/new", get(holidays::new_form))
+        .route("/holidays/{country}/{day}", post(holidays::update))
+        .route("/holidays/{country}/{day}/edit", get(holidays::edit_form))
+        .route(
+            "/holidays/{country}/{day}/delete",
+            get(holidays::delete_confirm).post(holidays::delete),
+        )
         .route(
             "/admin/countries",
-            get(holidays::countries_list).post(holidays::country_create),
+            get(countries::list).post(countries::create),
+        )
+        .route("/admin/countries/new", get(countries::new_form))
+        .route("/admin/countries/{code}", post(countries::update))
+        .route("/admin/countries/{code}/edit", get(countries::edit_form))
+        .route(
+            "/admin/countries/{code}/delete",
+            get(countries::delete_confirm).post(countries::delete),
         )
         .route(
             "/deliverables",
@@ -76,26 +119,39 @@ pub fn build_router(state: AppState) -> Router {
         .route("/deliverables/{id}/edit", get(deliverables::edit_form))
         .route(
             "/deliverables/{id}/status",
-            post(deliverables::update_status),
+            get(deliverables::status_form).post(deliverables::update_status),
         )
-        .route("/deliverables/{id}/dates", post(deliverables::change_dates))
+        .route(
+            "/deliverables/{id}/dates",
+            get(deliverables::dates_form).post(deliverables::change_dates),
+        )
         .route(
             "/deliverables/{id}/date-requests",
-            post(deliverables::create_request),
+            get(deliverables::dates_form).post(deliverables::create_request),
+        )
+        .route(
+            "/deliverables/{id}/delete",
+            get(deliverables::delete_confirm).post(deliverables::delete),
         )
         .route("/date-requests", get(deliverables::requests_inbox))
         .route(
             "/date-requests/{id}/approve",
-            post(deliverables::approve_request),
+            get(deliverables::approve_form).post(deliverables::approve_request),
         )
         .route(
             "/date-requests/{id}/dismiss",
-            post(deliverables::dismiss_request),
+            get(deliverables::dismiss_confirm).post(deliverables::dismiss_request),
         )
         .route("/releases", get(releases::list).post(releases::create))
+        .route("/releases/new", get(releases::new_form))
         .route(
             "/releases/{id}",
             get(releases::detail).post(releases::update),
+        )
+        .route("/releases/{id}/edit", get(releases::edit_form))
+        .route(
+            "/releases/{id}/delete",
+            get(releases::delete_confirm).post(releases::delete),
         )
         .route("/jira", get(jira::index))
         .route("/jira/config", post(jira::save_config))

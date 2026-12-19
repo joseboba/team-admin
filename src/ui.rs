@@ -164,6 +164,13 @@ fn saved_event(message: &str, close: bool) -> String {
     )
 }
 
+pub fn toast_event(message: &str) -> String {
+    format!(
+        "{{\"portal:toast\":{{\"message\":\"{}\"}}}}",
+        escape_json(message)
+    )
+}
+
 pub fn saved(htmx: bool, message: &str, fallback: &str) -> Response {
     if !htmx {
         return Redirect::to(fallback).into_response();
@@ -211,5 +218,35 @@ pub fn confirm_for(
         fields: Vec::new(),
         error: None,
         notice_only: false,
+    }
+}
+
+pub struct Kind {
+    pub value: &'static str,
+    pub label: &'static str,
+    pub checked: bool,
+}
+
+pub struct Picker {
+    pub date: String,
+    pub kinds: Vec<Kind>,
+}
+
+pub fn picker(selected: &str, date: &str) -> Picker {
+    let kinds = [
+        ("absence", "Ausencia"),
+        ("holiday", "Festivo"),
+        ("deliverable", "Entregable"),
+    ]
+    .into_iter()
+    .map(|(value, label)| Kind {
+        value,
+        label,
+        checked: value == selected,
+    })
+    .collect();
+    Picker {
+        date: date.to_string(),
+        kinds,
     }
 }

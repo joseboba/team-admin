@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% block title %}{{ name }} · Portal de equipo{% endblock %}
 {% block content %}
+<div id="zone">
 <div class="page-head">
     <div>
         <h1>{{ name }}</h1>
         <p>{% if from_jira %}<span class="chip is-neutral">Jira</span> {% endif %}{% if let Some(released) = released %}<span class="chip is-green">Liberado {{ released }}</span>{% else %}<span class="chip is-amber">Pendiente</span>{% endif %}{% if let Some(target) = target %} Objetivo: {{ target }}{% endif %}</p>
     </div>
-    <div class="actions"><a class="btn is-quiet" href="/releases">Volver a releases</a></div>
+    <div class="actions">
+        <a class="btn is-quiet" href="/releases">Volver a releases</a>
+        {% if is_tl && !from_jira %}
+        <a class="icon" href="/releases/{{ id }}/edit" data-dialog aria-label="Editar {{ name }}">{% include "icons/edit.html" %}</a>
+        {% endif %}
+    </div>
 </div>
 <section class="section">
     <h2>Entregables</h2>
@@ -42,26 +48,5 @@
     </div>
     {% endif %}
 </section>
-{% if is_tl && !from_jira %}
-<section class="section">
-    <h2>Editar release</h2>
-    <form method="post" action="/releases/{{ id }}" class="form">
-        <div class="field">
-            <label for="name">Nombre</label>
-            <input id="name" name="name" type="text" value="{{ name }}" maxlength="120" required>
-        </div>
-        <div class="form-grid">
-            <div class="field">
-                <label for="target_date">Fecha objetivo</label>
-                <input id="target_date" name="target_date" type="date" value="{{ target_value }}">
-            </div>
-            <div class="field">
-                <label for="released_at">Fecha de liberación</label>
-                <input id="released_at" name="released_at" type="date" value="{{ released_value }}">
-            </div>
-        </div>
-        <div class="actions"><button type="submit" class="btn">Guardar cambios</button></div>
-    </form>
-</section>
-{% endif %}
+</div>
 {% endblock %}

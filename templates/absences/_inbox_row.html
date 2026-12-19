@@ -8,12 +8,11 @@
     <td class="num">{{ row.left_after }}</td>
     <td>{% if let Some(note) = row.note %}{{ note }}{% endif %}</td>
     <td><span class="chip {{ row.tone }}">{{ row.status_label }}</span></td>
-    <td>
+    <td class="acts">
         {% if row.pending %}
-        <div class="row-actions">
-            <button type="button" class="btn is-small" hx-post="/absences/{{ row.id }}/approve" hx-target="closest tr" hx-swap="outerHTML">Aprobar</button>
-            <button type="button" class="btn is-small is-danger" hx-post="/absences/{{ row.id }}/reject" hx-target="closest tr" hx-swap="outerHTML">Rechazar</button>
-        </div>
+        <a class="icon" href="/absences/{{ row.id }}/edit" data-dialog aria-label="Editar ausencia de {{ row.person }}">{% include "icons/edit.html" %}</a>
+        <button type="button" class="icon" aria-label="Aprobar ausencia de {{ row.person }}" hx-post="/absences/{{ row.id }}/approve" hx-target="closest tr" hx-swap="outerHTML">{% include "icons/check.html" %}</button>
+        <button type="button" class="icon is-danger" aria-label="Rechazar ausencia de {{ row.person }}" hx-post="/absences/{{ row.id }}/reject" hx-target="closest tr" hx-swap="outerHTML">{% include "icons/close.html" %}</button>
         {% endif %}
     </td>
 </tr>

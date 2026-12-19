@@ -2,7 +2,8 @@ use askama::Template;
 use askama_web::WebTemplate;
 use axum::Form;
 use axum::extract::{Path, State};
-use axum::response::Redirect;
+use axum::http::StatusCode;
+use axum::response::Response;
 use serde::Deserialize;
 use sqlx::FromRow;
 use time::Date;
@@ -13,6 +14,9 @@ use crate::deliverables::{self, DateCell};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
+use crate::ui::{self, Errors, Htmx};
+
+const LIST: &str = "/releases";
 
 pub struct ReleaseRow {
     id: i64,
@@ -53,21 +57,27 @@ pub struct DetailPage {
     from_jira: bool,
     target: Option<String>,
     released: Option<String>,
-    target_value: String,
-    released_value: String,
     items: Vec<ReleaseItem>,
 }
 
-#[derive(Deserialize)]
-pub struct CreateForm {
+#[derive(Template)]
+#[template(path = "releases/form.html")]
+pub struct ReleaseForm {
+    editing: bool,
+    id: i64,
     name: String,
     target_date: String,
+    released_at: String,
+    errors: Errors,
 }
 
-#[derive(Deserialize)]
-pub struct UpdateForm {
+#[derive(Deserialize, Default)]
+pub struct ReleaseInput {
+    #[serde(default)]
     name: String,
+    #[serde(default)]
     target_date: String,
+    #[serde(default)]
     released_at: String,
 }
 
@@ -161,14 +171,6 @@ pub async fn detail(
         from_jira: record.jira_version_id.is_some(),
         target: record.target_date.map(|date| dates.day(date)),
         released: record.released_at.map(|date| dates.day(date)),
-        target_value: record
-            .target_date
-            .map(|date| date.to_string())
-            .unwrap_or_default(),
-        released_value: record
-            .released_at
-            .map(|date| date.to_string())
-            .unwrap_or_default(),
         name: record.name,
         items: items
             .into_iter()
@@ -192,45 +194,171 @@ pub async fn detail(
 
 pub async fn create(
     State(state): State<AppState>,
-    Auth(_, _): Auth<TlOnly>,
-    Form(form): Form<CreateForm>,
-) -> Result<Redirect, AppError> {
-    let name = forms::required_text(&form.name, "El nombre", 120)?;
-    let target = forms::opt_date(&form.target_date)?;
-    let id: i64 =
-        sqlx::query_scalar("insert into releases (name, target_date) values ($1, $2) returning id")
-            .bind(name)
-            .bind(target)
-            .fetch_one(&state.pool)
-            .await?;
-    Ok(Redirect::to(&format!("/releases/{id}")))
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Form(input): Form<ReleaseInput>,
+) -> Result<Response, AppError> {
+    let mut errors = Errors::default();
+    let name = errors.check("name", forms::required_text(&input.name, "El nombre", 120));
+    let target = errors.check("target_date", forms::opt_date(&input.target_date));
+    if let (Some(name), Some(target)) = (name, target) {
+        let id: i64 = sqlx::query_scalar(
+            "insert into releases (name, target_date) values ($1, $2) returning id",
+        )
+        .bind(name)
+        .bind(target)
+        .fetch_one(&state.pool)
+        .await?;
+        return Ok(ui::saved(htmx, "Release creado", &format!("{LIST}/{id}")));
+    }
+    let form = form_view(false, 0, &input, errors);
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Nuevo release",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &form,
+    )
 }
 
-pub async fn update(
-    State(state): State<AppState>,
-    Auth(_, _): Auth<TlOnly>,
-    Path(id): Path<i64>,
-    Form(form): Form<UpdateForm>,
-) -> Result<Redirect, AppError> {
-    let jira_version: Option<Option<String>> =
-        sqlx::query_scalar("select jira_version_id from releases where id = $1")
+fn form_view(editing: bool, id: i64, input: &ReleaseInput, errors: Errors) -> ReleaseForm {
+    ReleaseForm {
+        editing,
+        id,
+        name: input.name.clone(),
+        target_date: input.target_date.clone(),
+        released_at: input.released_at.clone(),
+        errors,
+    }
+}
+
+pub async fn new_form(Auth(user, _): Auth<TlOnly>, Htmx(htmx): Htmx) -> Result<Response, AppError> {
+    let form = form_view(false, 0, &ReleaseInput::default(), Errors::default());
+    ui::dialog(htmx, user.nav(), "Nuevo release", StatusCode::OK, &form)
+}
+
+async fn editable(state: &AppState, id: i64) -> Result<ReleaseRecord, AppError> {
+    let record: Option<ReleaseRecord> =
+        sqlx::query_as(concat!(release_select!(), " where r.id = $1 group by r.id"))
             .bind(id)
             .fetch_optional(&state.pool)
             .await?;
-    if jira_version.ok_or(AppError::NotFound)?.is_some() {
+    let record = record.ok_or(AppError::NotFound)?;
+    if record.jira_version_id.is_some() {
         return Err(AppError::Conflict(
             "Un release de Jira se edita en Jira".to_string(),
         ));
     }
-    let name = forms::required_text(&form.name, "El nombre", 120)?;
-    let target = forms::opt_date(&form.target_date)?;
-    let released = forms::opt_date(&form.released_at)?;
-    sqlx::query("update releases set name = $2, target_date = $3, released_at = $4 where id = $1")
+    Ok(record)
+}
+
+pub async fn edit_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let record = editable(&state, id).await?;
+    let input = ReleaseInput {
+        name: record.name,
+        target_date: record
+            .target_date
+            .map(|date| date.to_string())
+            .unwrap_or_default(),
+        released_at: record
+            .released_at
+            .map(|date| date.to_string())
+            .unwrap_or_default(),
+    };
+    let form = form_view(true, id, &input, Errors::default());
+    ui::dialog(htmx, user.nav(), "Editar release", StatusCode::OK, &form)
+}
+
+pub async fn update(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+    Form(input): Form<ReleaseInput>,
+) -> Result<Response, AppError> {
+    editable(&state, id).await?;
+    let mut errors = Errors::default();
+    let name = errors.check("name", forms::required_text(&input.name, "El nombre", 120));
+    let target = errors.check("target_date", forms::opt_date(&input.target_date));
+    let released = errors.check("released_at", forms::opt_date(&input.released_at));
+    if let (Some(name), Some(target), Some(released)) = (name, target, released) {
+        sqlx::query(
+            "update releases set name = $2, target_date = $3, released_at = $4 where id = $1",
+        )
         .bind(id)
         .bind(name)
         .bind(target)
         .bind(released)
         .execute(&state.pool)
         .await?;
-    Ok(Redirect::to(&format!("/releases/{id}")))
+        return Ok(ui::saved(
+            htmx,
+            "Release actualizado",
+            &format!("{LIST}/{id}"),
+        ));
+    }
+    let form = form_view(true, id, &input, errors);
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Editar release",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &form,
+    )
+}
+
+pub async fn delete_confirm(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let record = editable(&state, id).await?;
+    let mut confirm = ui::confirm_for(
+        format!("¿Eliminar {}?", record.name),
+        "El release se elimina por completo.".to_string(),
+        format!("{LIST}/{id}/delete"),
+        "Eliminar",
+        LIST,
+    );
+    if record.total > 0 {
+        confirm.title = format!("{} no se puede eliminar", record.name);
+        confirm.message = format!(
+            "Tiene {} entregables asignados. Muévelos a otro release o cancélalos para poder eliminarlo.",
+            record.total
+        );
+        confirm.notice_only = true;
+    }
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Eliminar release",
+        StatusCode::OK,
+        &confirm,
+    )
+}
+
+pub async fn delete(
+    State(state): State<AppState>,
+    Auth(_, _): Auth<TlOnly>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let record = editable(&state, id).await?;
+    if record.total > 0 {
+        return Err(AppError::Conflict(format!(
+            "El release tiene {} entregables asignados y no se puede eliminar",
+            record.total
+        )));
+    }
+    sqlx::query("delete from releases where id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+    Ok(ui::saved(htmx, "Release eliminado", LIST))
 }

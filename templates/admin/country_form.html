@@ -1,0 +1,15 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{% if editing %}/admin/countries/{{ code }}{% else %}/admin/countries{% endif %}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar país{% else %}Nuevo país{% endif %}</h2>
+    {{ ui::general(errors) }}
+    {% if editing %}
+    <div class="tf up"><input id="f-code-fixed" value="{{ code }}" disabled><label for="f-code-fixed">Código</label></div>
+    {% else %}
+    {{ ui::input("text", "code", "Código de 2 letras", code, errors, false, "off") }}
+    {% endif %}
+    {{ ui::input("text", "name", "Nombre", name, errors, false, "off") }}
+    <div class="dacts">
+        <a class="btn is-text" href="/admin/countries" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear país{% endif %}</button>
+    </div>
+</form>

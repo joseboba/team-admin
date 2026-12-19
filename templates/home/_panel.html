@@ -1,0 +1,27 @@
+<aside class="panel" id="day-panel" data-date="{{ date }}" aria-live="polite">
+    <header>
+        <div><h2>{{ title }}</h2><p>{{ count_label }}</p></div>
+        {% if let Some(create_href) = create_href %}<a class="icon" href="{{ create_href }}" data-dialog aria-label="Agregar actividad en este día">{% include "icons/add.html" %}</a>{% endif %}
+    </header>
+    {% if items.is_empty() %}
+    <div class="empty">
+        <strong>Día libre</strong>
+        {% if create_href.is_some() %}Nada registrado. Usa el botón + para agregar una ausencia, un festivo o un entregable.{% else %}Nada registrado este día.{% endif %}
+    </div>
+    {% else %}
+    <ul class="items">
+        {% for item in items %}
+        <li class="item c-{{ item.color }}{% if item.pending %} pend{% endif %}">
+            <span class="dot"></span>
+            <strong>{% if let Some(link) = item.link %}<a href="{{ link }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</strong>
+            <small>{% if let Some((label, tone)) = item.status %}<span class="chip {{ tone }}">{{ label }}</span>{% endif %}{{ item.detail }}</small>
+            <span class="acts">
+                {% if let Some(edit) = item.edit %}<a class="icon" href="{{ edit }}" data-dialog aria-label="Editar {{ item.title }}">{% include "icons/edit.html" %}</a>{% endif %}
+                {% if let Some((delete, label)) = item.delete %}<a class="icon is-danger" href="{{ delete }}" data-dialog aria-label="{{ label }}: {{ item.title }}">{% if *label == "Eliminar" %}{% include "icons/delete.html" %}{% else %}{% include "icons/block.html" %}{% endif %}</a>{% endif %}
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</aside>
+{% if oob %}<input type="hidden" id="selected-day" name="date" value="{{ date }}" hx-swap-oob="true">{% endif %}

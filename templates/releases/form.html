@@ -1,0 +1,18 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{% if editing %}/releases/{{ id }}{% else %}/releases{% endif %}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar release{% else %}Nuevo release{% endif %}</h2>
+    {{ ui::general(errors) }}
+    {{ ui::input("text", "name", "Nombre", name, errors, false, "off") }}
+    {% if editing %}
+    <div class="row">
+        {{ ui::input("date", "target_date", "Fecha objetivo", target_date, errors, true, "off") }}
+        {{ ui::input("date", "released_at", "Fecha de liberación", released_at, errors, true, "off") }}
+    </div>
+    {% else %}
+    {{ ui::input("date", "target_date", "Fecha objetivo", target_date, errors, true, "off") }}
+    {% endif %}
+    <div class="dacts">
+        <a class="btn is-text" href="/releases" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear release{% endif %}</button>
+    </div>
+</form>

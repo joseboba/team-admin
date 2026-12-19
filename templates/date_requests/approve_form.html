@@ -1,0 +1,13 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="/date-requests/{{ row.id }}/approve" class="mform" novalidate>
+    <h2 id="modal-title">Aprobar cambio de fecha</h2>
+    <p class="lead">{{ row.title }} · {{ row.field_label }}: {% if let Some(current) = row.current %}<s>{{ current }}</s> {% endif %}{{ row.proposed }}</p>
+    {{ ui::general(errors) }}
+    {{ ui::select("reason_category", "Categoría del motivo", row.categories, errors) }}
+    {{ ui::area("reason_note", "Nota del motivo", row.note, errors) }}
+    {% if row.is_committed %}{{ ui::input("date", "internal_date", "Nueva fecha interna (opcional)", internal_date, errors, true, "off") }}{% endif %}
+    <div class="dacts">
+        <a class="btn is-text" href="/date-requests" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">Aprobar</button>
+    </div>
+</form>

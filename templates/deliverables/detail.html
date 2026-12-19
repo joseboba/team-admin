@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · Portal de equipo{% endblock %}
 {% block content %}
+<div id="zone">
 <div class="page-head">
     <div>
         <h1>{{ title }}</h1>
@@ -8,8 +9,14 @@
     </div>
     <div class="actions">
         <a class="btn is-quiet" href="/deliverables">Volver a entregables</a>
-        {% if is_tl %}<a class="btn" href="/deliverables/{{ id }}/edit">Editar</a>{% endif %}
+        {% if is_tl %}<a class="btn" href="/deliverables/{{ id }}/edit" data-dialog>{% include "icons/edit.html" %}Editar</a>{% endif %}
     </div>
+</div>
+<div class="actions">
+    {% if is_tl %}<a class="btn is-quiet" href="/deliverables/{{ id }}/dates" data-dialog>{% include "icons/schedule.html" %}Cambiar una fecha</a>{% endif %}
+    {% if can_propose %}<a class="btn is-quiet" href="/deliverables/{{ id }}/dates" data-dialog>{% include "icons/schedule.html" %}Proponer cambio de fecha</a>{% endif %}
+    {% if can_set_status %}<a class="btn is-quiet" href="/deliverables/{{ id }}/status" data-dialog>{% include "icons/check.html" %}Cambiar estado</a>{% endif %}
+    {% if can_cancel %}<a class="btn is-danger" href="/deliverables/{{ id }}/delete" data-dialog>{% include "icons/block.html" %}Cancelar entregable</a>{% endif %}
 </div>
 <div class="stats">
     <div class="stat"><b>{% let cell = committed %}{% include "deliverables/_date.html" %}</b>Fecha comprometida</div>
@@ -61,51 +68,6 @@
     </div>
 </section>
 {% endif %}
-{% if can_set_status %}
-<section class="section">
-    <h2>Estado</h2>
-    <form method="post" action="/deliverables/{{ id }}/status" class="form-inline">
-        <div class="field">
-            <label for="status">Estado</label>
-            <select id="status" name="status">
-                {% for option in statuses %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-            </select>
-        </div>
-        <button type="submit" class="btn is-quiet">Guardar estado</button>
-    </form>
-</section>
-{% endif %}
-{% if is_tl || can_propose %}
-<section class="section">
-    <h2>{% if is_tl %}Cambiar una fecha{% else %}Proponer un cambio de fecha{% endif %}</h2>
-    <form method="post" action="/deliverables/{{ id }}/{% if is_tl %}dates{% else %}date-requests{% endif %}" class="form is-wide">
-        <div class="form-grid">
-            <div class="field">
-                <label for="field">Fecha</label>
-                <select id="field" name="field">
-                    {% for option in field_choices %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
-                </select>
-            </div>
-            <div class="field">
-                <label for="new_date">Nueva fecha</label>
-                <input id="new_date" name="new_date" type="date" required>
-            </div>
-            <div class="field">
-                <label for="reason_category">Categoría del motivo</label>
-                <select id="reason_category" name="reason_category">
-                    {% for option in categories %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
-                </select>
-            </div>
-        </div>
-        <div class="field">
-            <label for="reason_note">Nota</label>
-            <input id="reason_note" name="reason_note" type="text" maxlength="1000">
-            <p class="hint">La nota es obligatoria al cambiar una fecha que ya existe. Una fecha vacía se registra como inicial.</p>
-        </div>
-        <div class="actions"><button type="submit" class="btn">{% if is_tl %}Cambiar fecha{% else %}Enviar propuesta{% endif %}</button></div>
-    </form>
-</section>
-{% endif %}
 <section class="section">
     <h2>Historial de fechas</h2>
     {% if history.is_empty() %}
@@ -140,4 +102,5 @@
     </div>
     {% endif %}
 </section>
+</div>
 {% endblock %}

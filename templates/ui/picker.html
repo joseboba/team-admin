@@ -1,0 +1,4 @@
+<div class="seg" role="radiogroup" aria-label="Tipo de actividad">
+    {% for kind in picker.kinds %}<label><input type="radio" name="kind" value="{{ kind.value }}"{% if kind.checked %} checked{% endif %} hx-get="/calendar/new?date={{ picker.date }}" hx-trigger="change" hx-target="#modal-body" hx-swap="innerHTML">{{ kind.label }}</label>{% endfor %}
+</div>
+<input type="hidden" name="picker" value="1">

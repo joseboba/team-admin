@@ -1,35 +1,16 @@
 {% extends "base.html" %}
+{% import "ui/fields.html" as ui %}
 {% block title %}Entregables · Portal de equipo{% endblock %}
 {% block content %}
 <div class="page-head">
     <div><h1>Entregables</h1><p>Lo que el equipo debe entregar, con su fecha comprometida y la interna.</p></div>
-    <div class="actions">{% if is_tl %}<a class="btn" href="/deliverables/new">Nuevo entregable</a>{% endif %}</div>
+    {% if is_tl %}<div class="actions"><a class="btn" href="/deliverables/new" data-dialog>{% include "icons/add.html" %}Nuevo entregable</a></div>{% endif %}
 </div>
-<form method="get" action="/deliverables" class="form-inline" hx-get="/deliverables" hx-trigger="change" hx-target="#deliverables-table" hx-push-url="true">
-    <div class="field">
-        <label for="owner">Responsable</label>
-        <select id="owner" name="owner">
-            <option value="">Todos</option>
-            {% for option in owners %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-        </select>
-    </div>
-    <div class="field">
-        <label for="release">Release</label>
-        <select id="release" name="release">
-            <option value="">Todos</option>
-            {% for option in releases %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-        </select>
-    </div>
-    <div class="field">
-        <label for="status">Estado</label>
-        <select id="status" name="status">
-            <option value="">Todos</option>
-            {% for option in statuses %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-        </select>
-    </div>
+<form method="get" action="/deliverables" class="filter-bar" hx-get="/deliverables" hx-trigger="change" hx-target="#zone" hx-swap="outerHTML" hx-push-url="true">
+    {{ ui::select("owner", "Responsable", owners, no_errors) }}
+    {{ ui::select("release", "Release", releases, no_errors) }}
+    {{ ui::select("status", "Estado", statuses, no_errors) }}
     <button type="submit" class="btn is-quiet">Filtrar</button>
 </form>
-<section class="section" id="deliverables-table">
-    {% include "deliverables/_table.html" %}
-</section>
+{% include "deliverables/_table.html" %}
 {% endblock %}

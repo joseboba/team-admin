@@ -2,7 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use common::{PASSWORD, Seeded, body_text, get, get_as, login};
+use common::{PASSWORD, Seeded, body_text, get, get_as, htmx_get, login};
 use sqlx::PgPool;
 
 async fn insert_approved(pool: &PgPool, user: i64, start: &str, end: &str, note: &str) {
@@ -81,6 +81,36 @@ async fn font_is_served_as_woff2_with_long_cache(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn app_script_is_served_with_the_script_type(pool: PgPool) {
+    let app = common::test_app(pool).await;
+    let response = get(app, "/static/app.js").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(CONTENT_TYPE).unwrap(),
+        "text/javascript; charset=utf-8"
+    );
+    let script = body_text(response).await;
+    assert!(script.contains("portal:saved"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn pages_carry_no_inline_scripts_or_styles(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-12", "Viaje").await;
+    for path in [
+        "/?month=2027-01",
+        "/admin/users",
+        "/admin/absence-types",
+        "/absences",
+    ] {
+        let page = home(&cookies, path, &cookies.tl).await;
+        assert!(!page.contains(" style=\""), "{path}");
+        assert!(!page.contains("<script>"), "{path}");
+        assert!(!page.contains(" onclick="), "{path}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn month_calendar_marks_holidays_and_absences(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
     insert_holiday(&pool, "2027-01-06", "Dia de Reyes").await;
@@ -89,16 +119,17 @@ async fn month_calendar_marks_holidays_and_absences(pool: PgPool) {
 
     let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
     assert!(page.contains("<h1>Enero 2027</h1>"));
-    assert!(page.contains("class=\"chip is-neutral\" title=\"Dia de Reyes\""));
+    assert!(page.contains("class=\"ev c-violet\" title=\"Dia de Reyes\""));
     assert_eq!(
-        page.matches("class=\"chip is-teal\" title=\"Ana Dev · Vacaciones\"")
+        page.matches("class=\"ev c-teal\" title=\"Ana Dev · Vacaciones\"")
             .count(),
         3
     );
-    assert!(page.contains("class=\"chip is-amber\" title=\"Beto Dev · Permiso\""));
-    assert_eq!(page.matches("day is-off").count(), 4);
+    assert!(page.contains("class=\"ev c-amber pend\" title=\"Beto Dev · Permiso\""));
+    assert_eq!(page.matches("day off").count(), 4);
     assert!(page.contains("href=\"/?month=2026-12\""));
     assert!(page.contains("href=\"/?month=2027-02\""));
+    assert!(!page.contains("is-today"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -130,6 +161,8 @@ async fn month_calendar_limits_marks_per_day(pool: PgPool) {
     let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
     assert!(page.contains("+1 más"));
     assert!(!page.contains("+2 más"));
+    let panel = home(&cookies, "/calendar/day?date=2027-01-12", &cookies.tl).await;
+    assert!(panel.contains("4 actividades"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -140,49 +173,79 @@ async fn month_query_defaults_to_current_and_rejects_garbage(pool: PgPool) {
         .await
         .unwrap();
     let default = home(&cookies, "/", &cookies.dev_a).await;
-    assert!(default.contains("is-today"));
+    assert_eq!(default.matches(" today\" aria-pressed").count(), 1);
     let explicit = home(&cookies, &format!("/?month={current}"), &cookies.dev_a).await;
-    assert!(explicit.contains("is-today"));
+    assert_eq!(explicit.matches(" today\" aria-pressed").count(), 1);
     let other = home(&cookies, "/?month=2001-02", &cookies.dev_a).await;
-    assert!(!other.contains("is-today"));
+    assert_eq!(other.matches(" today\" aria-pressed").count(), 0);
     assert!(other.contains("<h1>Febrero 2001</h1>"));
     let invalid = get_as(cookies.app.clone(), "/?month=nope", &cookies.dev_a).await;
     assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn week_agenda_never_leaks_other_peoples_notes(pool: PgPool) {
+async fn filters_live_in_the_url_and_hide_their_marks(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
-    let today: String = sqlx::query_scalar("select current_date::text")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    insert_approved(&pool, seeded.dev_a, &today, &today, "Nota privada de Ana").await;
+    insert_holiday(&pool, "2027-01-06", "Dia de Reyes").await;
+    insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-11", "").await;
 
-    let manager = home(&cookies, "/", &cookies.manager).await;
+    let page = home(&cookies, "/?month=2027-01&hide=holidays", &cookies.tl).await;
+    assert!(!page.contains("Dia de Reyes"));
+    assert!(page.contains("Ana Dev · Vacaciones"));
+    assert!(page.contains("aria-pressed=\"false\" href=\"/?month=2027-01\""));
+    assert!(page.contains("href=\"/?month=2027-01&#38;hide=absences,holidays\""));
+    assert!(page.contains("href=\"/?month=2026-12&#38;hide=holidays\""));
+
+    let all_hidden = home(
+        &cookies,
+        "/?month=2027-01&hide=absences,holidays,internal,due",
+        &cookies.tl,
+    )
+    .await;
+    assert!(!all_hidden.contains("Ana Dev"));
+    assert!(!all_hidden.contains("Dia de Reyes"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn day_panel_never_leaks_other_peoples_notes(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_approved(
+        &pool,
+        seeded.dev_a,
+        "2027-01-11",
+        "2027-01-11",
+        "Nota privada de Ana",
+    )
+    .await;
+    let path = "/?month=2027-01&day=2027-01-11";
+
+    let manager = home(&cookies, path, &cookies.manager).await;
     assert!(manager.contains("Ana Dev"));
     assert!(!manager.contains("Nota privada"));
-    let owner = home(&cookies, "/", &cookies.dev_a).await;
+    let owner = home(&cookies, path, &cookies.dev_a).await;
     assert!(owner.contains("Nota privada de Ana"));
-    let other = home(&cookies, "/", &cookies.dev_b).await;
+    let other = home(&cookies, path, &cookies.dev_b).await;
     assert!(other.contains("Ana Dev"));
     assert!(!other.contains("Nota privada"));
-    let tl = home(&cookies, "/", &cookies.tl).await;
+    let tl = home(&cookies, path, &cookies.tl).await;
     assert!(tl.contains("Nota privada de Ana"));
 
-    let month = home(&cookies, "/", &cookies.manager).await;
-    assert!(!month.contains("title=\"Nota"));
+    let grid_only = home(&cookies, "/?month=2027-01&day=2027-01-20", &cookies.manager).await;
+    assert!(!grid_only.contains("Nota"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn current_section_is_marked_in_the_rail(pool: PgPool) {
     let (cookies, _) = setup(&pool).await;
     let users = home(&cookies, "/admin/users", &cookies.tl).await;
-    assert!(users.contains("<a href=\"/admin/users\" aria-current=\"page\">Usuarios</a>"));
+    assert!(users.contains("<a href=\"/admin/users\" aria-current=\"page\">"));
     assert_eq!(users.matches("aria-current=\"page\"").count(), 1);
     let mine = home(&cookies, "/absences", &cookies.dev_a).await;
-    assert!(mine.contains("<a href=\"/absences\" aria-current=\"page\">Mis ausencias</a>"));
+    assert!(mine.contains("<a href=\"/absences\" aria-current=\"page\">"));
     assert_eq!(mine.matches("aria-current=\"page\"").count(), 1);
+    let calendar = home(&cookies, "/", &cookies.dev_a).await;
+    assert!(calendar.contains("<a href=\"/\" aria-current=\"page\">"));
+    assert_eq!(calendar.matches("aria-current=\"page\"").count(), 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -190,9 +253,9 @@ async fn month_calendar_marks_show_short_names_and_early_hours(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
     insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-11", "").await;
     sqlx::query(
-        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, hours, status,
-            decided_by, decided_at)
-         select $1, t.id, t.unit, '2027-01-12', '2027-01-12', 2, 'approved', $2, now()
+        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, hours,
+            start_time, end_time, status, decided_by, decided_at)
+         select $1, t.id, t.unit, '2027-01-12', '2027-01-12', 2, '14:00', '16:00', 'approved', $2, now()
          from absence_types t where t.code = 'early'",
     )
     .bind(seeded.dev_b)
@@ -202,10 +265,12 @@ async fn month_calendar_marks_show_short_names_and_early_hours(pool: PgPool) {
     .unwrap();
 
     let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
-    assert!(page.contains(">Ana D.</span>"));
+    assert!(page.contains("<span>Ana D.</span>"));
     assert!(page.contains("title=\"Ana Dev · Vacaciones\""));
-    assert!(page.contains(">Beto D. · 2 h</span>"));
-    assert!(page.contains("title=\"Beto Dev · Early · 2 h\""));
+    assert!(page.contains("<span>Beto D. · 2 h</span>"));
+    assert!(page.contains("title=\"Beto Dev · Early\""));
+    let panel = home(&cookies, "/calendar/day?date=2027-01-12", &cookies.tl).await;
+    assert!(panel.contains("12 ene 2027 · 14:00 a 16:00 (2 h)"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -214,23 +279,41 @@ async fn absence_dates_read_in_short_spanish(pool: PgPool) {
     insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-13", "").await;
     insert_approved(&pool, seeded.dev_a, "2025-12-28", "2026-01-02", "").await;
 
-    let calendar = home(&cookies, "/absences/calendar?month=2027-01", &cookies.tl).await;
-    assert!(calendar.contains("<td>11 al 13 ene 2027</td>"));
-    assert!(!calendar.contains("2027-01-11"));
+    let panel = home(&cookies, "/calendar/day?date=2027-01-12", &cookies.tl).await;
+    assert!(panel.contains("11 al 13 ene 2027"));
+    assert!(!panel.contains("2027-01-11"));
     let mine = home(&cookies, "/absences", &cookies.dev_a).await;
     assert!(mine.contains("<td>28 dic 2025 al 2 ene 2026</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn month_pages_share_the_month_head(pool: PgPool) {
+async fn removed_month_pages_redirect_to_the_calendar(pool: PgPool) {
     let (cookies, _) = setup(&pool).await;
+    let current: String = sqlx::query_scalar("select to_char(current_date, 'YYYY-MM')")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     for path in ["/absences/calendar", "/holidays"] {
-        let page = home(&cookies, &format!("{path}?month=2027-01"), &cookies.tl).await;
-        assert!(page.contains("<h2>Enero 2027</h2>"), "{path}");
-        assert!(page.contains(&format!("href=\"{path}?month=2026-12\">Anterior</a>")));
-        assert!(page.contains(&format!("href=\"{path}\">Hoy</a>")));
-        assert!(page.contains(&format!("href=\"{path}?month=2027-02\">Siguiente</a>")));
+        for cookie in [&cookies.tl, &cookies.manager, &cookies.dev_a] {
+            let moved = get_as(
+                cookies.app.clone(),
+                &format!("{path}?month=2027-01"),
+                cookie,
+            )
+            .await;
+            assert_eq!(moved.status(), StatusCode::SEE_OTHER, "{path}");
+            assert_eq!(common::location(&moved).as_deref(), Some("/?month=2027-01"));
+        }
+        let plain = get_as(cookies.app.clone(), path, &cookies.tl).await;
+        assert_eq!(
+            common::location(&plain),
+            Some(format!("/?month={current}")),
+            "{path}"
+        );
     }
+    let page = home(&cookies, "/", &cookies.tl).await;
+    assert!(!page.contains("href=\"/holidays\""));
+    assert!(!page.contains("href=\"/absences/calendar\""));
 }
 
 async fn insert_deliverable(
@@ -327,14 +410,14 @@ async fn month_calendar_marks_deliverable_dates(pool: PgPool) {
 
     let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
     assert!(page.contains(
-        "<span class=\"chip is-red\" title=\"Vence · DEV-12 · Modulo de reportes\">Vence · DEV-12</span>"
+        "<span class=\"ev c-coral\" title=\"Modulo de reportes\"><span>Vence · DEV-12</span></span>"
     ));
     assert!(page.contains(
-        "<span class=\"chip is-amber\" title=\"Interna · DEV-12 · Modulo de reportes\">Interna · DEV-12</span>"
+        "<span class=\"ev c-amber\" title=\"Modulo de reportes\"><span>Interna · DEV-12</span></span>"
     ));
-    assert!(page.contains(">Vence · Carga masiva de cl…</span>"));
+    assert!(page.contains("<span>Vence · Carga masiva de cl…</span>"));
     assert!(page.contains(
-        "<span class=\"chip is-green\" title=\"Entregado · DEV-13 · Listo\">Entregado · DEV-13</span>"
+        "<span class=\"ev c-green\" title=\"Listo\"><span>Entregado · DEV-13</span></span>"
     ));
     assert!(!page.contains("Vence · DEV-13"));
     assert!(!page.contains("Interna · DEV-13"));
@@ -386,7 +469,7 @@ async fn deliverable_marks_follow_profile_visibility(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn upcoming_deadlines_list_open_deliverables_with_the_original_date_struck(pool: PgPool) {
+async fn rescheduled_deliverables_show_their_current_date_in_the_panel(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
     let moved = insert_deliverable(
         &pool,
@@ -398,74 +481,26 @@ async fn upcoming_deadlines_list_open_deliverables_with_the_original_date_struck
     )
     .await;
     reschedule(&pool, moved, "2027-01-14", "2027-01-16").await;
-    insert_deliverable(
-        &pool,
-        "Sin cambios",
-        Some("DEV-32"),
-        Some(seeded.dev_b),
-        "todo",
-        (Some("2027-01-20"), None, None),
-    )
-    .await;
-    insert_deliverable(
-        &pool,
-        "Ya entregado",
-        Some("DEV-33"),
-        Some(seeded.dev_a),
-        "delivered",
-        (Some("2027-01-10"), None, Some("2027-01-09")),
-    )
-    .await;
-    for index in 0..5 {
-        insert_deliverable(
-            &pool,
-            &format!("Extra {index}"),
-            None,
-            None,
-            "todo",
-            (Some("2027-03-01"), None, None),
-        )
-        .await;
-    }
 
-    let page = home(&cookies, "/", &cookies.tl).await;
-    assert!(page.contains("<h3>Próximos vencimientos</h3>"));
-    let section =
-        &page[page.find("Próximos vencimientos").unwrap()..page.find("Esta semana").unwrap()];
-    assert!(
-        section.contains("<span class=\"when\">16 ene 2027</span><strong>Reprogramado</strong>")
-    );
-    assert!(section.contains("DEV-31 · Ana Dev · interna 13 ene 2027 <s>14 ene 2027</s>"));
-    assert!(section.contains("DEV-32 · Beto Dev</small>"));
-    assert!(!section.contains("Ya entregado"));
-    assert_eq!(section.matches("<li>").count(), 5);
-    assert_eq!(section.matches("<s>").count(), 1);
-    let first = section.find("Reprogramado").unwrap();
-    let second = section.find("Sin cambios").unwrap();
-    assert!(first < second);
-
-    let own = home(&cookies, "/", &cookies.dev_b).await;
-    let own = &own[own.find("Próximos vencimientos").unwrap()..own.find("Esta semana").unwrap()];
-    assert!(own.contains("DEV-32") && !own.contains("DEV-31"));
+    let old = home(&cookies, "/calendar/day?date=2027-01-14", &cookies.tl).await;
+    assert!(!old.contains("Reprogramado"));
+    let new = home(&cookies, "/calendar/day?date=2027-01-16", &cookies.tl).await;
+    assert!(new.contains("Reprogramado"));
+    assert!(new.contains("En curso"));
+    assert!(new.contains(&format!("href=\"/deliverables/{moved}\"")));
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn tl_stats_count_pending_date_changes_and_deadlines_within_fourteen_days(pool: PgPool) {
+async fn rail_counts_pending_requests_and_date_changes(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
-    let mut ids = Vec::new();
-    for offset in [3, 40] {
-        let id: i64 = sqlx::query_scalar(
-            "insert into deliverables (title, owner_id, committed_date)
-             values ('Con fecha', $1, current_date + $2::int) returning id",
-        )
-        .bind(seeded.dev_a)
-        .bind(offset)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        ids.push(id);
-    }
-    let far = ids[1];
+    let far: i64 = sqlx::query_scalar(
+        "insert into deliverables (title, owner_id, committed_date)
+         values ('Con fecha', $1, current_date + 40) returning id",
+    )
+    .bind(seeded.dev_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "insert into date_change_requests (deliverable_id, field, old_date, new_date, source)
          values ($1, 'committed', current_date + 40, current_date + 50, 'jira')",
@@ -474,14 +509,17 @@ async fn tl_stats_count_pending_date_changes_and_deadlines_within_fourteen_days(
     .execute(&pool)
     .await
     .unwrap();
+    insert_pending(&pool, seeded.dev_b, "2030-03-04").await;
 
     let tl = home(&cookies, "/", &cookies.tl).await;
     assert!(tl.contains(
-        "<a class=\"stat\" href=\"/date-requests\"><b>1</b>cambios de fecha por aprobar</a>"
+        "Cambios de fecha</span><span class=\"badge\" aria-label=\"1 pendientes\">1</span>"
     ));
-    assert!(tl.contains("<b>1</b>vencen en 14 días"));
+    assert!(tl.contains(
+        "Ausencias por aprobar</span><span class=\"badge\" aria-label=\"1 pendientes\">1</span>"
+    ));
     let dev = home(&cookies, "/", &cookies.dev_a).await;
-    assert!(!dev.contains("cambios de fecha por aprobar"));
+    assert!(!dev.contains("badge"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -489,15 +527,134 @@ async fn rail_links_follow_the_profile(pool: PgPool) {
     let (cookies, _) = setup(&pool).await;
     for cookie in [&cookies.tl, &cookies.manager, &cookies.dev_a] {
         let page = home(&cookies, "/", cookie).await;
-        assert!(page.contains(">Entregables</a>") && page.contains(">Releases</a>"));
+        assert!(page.contains(">Calendario</span>"));
+        assert!(page.contains(">Entregables</span>") && page.contains(">Releases</span>"));
     }
     let tl = home(&cookies, "/", &cookies.tl).await;
-    assert!(tl.contains("<h3>Aprobaciones</h3>"));
-    assert!(tl.contains(">Cambios de fecha</a>") && tl.contains(">Jira</a>"));
+    assert!(tl.contains("<h3><span class=\"label\">Aprobaciones</span></h3>"));
+    assert!(tl.contains(">Cambios de fecha</span>") && tl.contains(">Jira</span>"));
+    assert!(tl.contains(">Mis ausencias</span>") && tl.contains(">Saldos</span>"));
+    for name in ["Usuarios", "Tipos de ausencia", "Cupos", "Países"] {
+        assert!(tl.contains(&format!(">{name}</span>")), "{name}");
+    }
+    let manager = home(&cookies, "/", &cookies.manager).await;
+    assert!(manager.contains(">Saldos</span>"));
+    assert!(!manager.contains(">Mis ausencias</span>"));
     for cookie in [&cookies.manager, &cookies.dev_a] {
         let page = home(&cookies, "/", cookie).await;
-        assert!(!page.contains("Cambios de fecha</a>"));
-        assert!(!page.contains(">Jira</a>"));
+        assert!(!page.contains(">Cambios de fecha</span>"));
+        assert!(!page.contains(">Jira</span>"));
         assert!(!page.contains("Aprobaciones"));
     }
+    let dev = home(&cookies, "/", &cookies.dev_a).await;
+    assert!(dev.contains(">Mis ausencias</span>") && !dev.contains(">Saldos</span>"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn day_panel_actions_follow_the_profile(pool: PgPool) {
+    let (cookies, seeded) = setup(&pool).await;
+    insert_pending(&pool, seeded.dev_a, "2027-01-20").await;
+    let id: i64 = sqlx::query_scalar("select max(id) from absences")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    insert_holiday(&pool, "2027-01-20", "Dia de prueba").await;
+    let path = "/calendar/day?date=2027-01-20";
+    let edit = format!("href=\"/absences/{id}/edit\"");
+    let delete = format!("href=\"/absences/{id}/delete\"");
+    let holiday = "href=\"/holidays/GT/2027-01-20/edit\"";
+
+    let tl = home(&cookies, path, &cookies.tl).await;
+    assert!(tl.contains(&edit) && tl.contains(&delete) && tl.contains(holiday));
+    assert!(tl.contains("aria-label=\"Agregar actividad en este día\""));
+
+    let owner = home(&cookies, path, &cookies.dev_a).await;
+    assert!(owner.contains(&edit) && owner.contains(&delete));
+    assert!(!owner.contains(holiday));
+
+    let other = home(&cookies, path, &cookies.dev_b).await;
+    assert!(!other.contains("Ana Dev"));
+    assert!(!other.contains(&edit));
+
+    let manager = home(&cookies, path, &cookies.manager).await;
+    assert!(manager.contains("Ana Dev") && manager.contains("Dia de prueba"));
+    assert!(!manager.contains("data-dialog"));
+    assert!(!manager.contains("Agregar actividad"));
+
+    for (cookie, has_fab) in [
+        (&cookies.tl, true),
+        (&cookies.dev_a, true),
+        (&cookies.manager, false),
+    ] {
+        let page = home(&cookies, "/?month=2027-01", cookie).await;
+        assert_eq!(page.contains("class=\"fab\""), has_fab);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_empty_day_teaches_the_plus_button(pool: PgPool) {
+    let (cookies, _) = setup(&pool).await;
+    let tl = home(&cookies, "/calendar/day?date=2027-01-21", &cookies.tl).await;
+    assert!(tl.contains("Día libre"));
+    assert!(tl.contains("Usa el botón +"));
+    assert!(tl.contains("Jueves 21"));
+    let manager = home(&cookies, "/calendar/day?date=2027-01-21", &cookies.manager).await;
+    assert!(!manager.contains("Usa el botón +"));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_new_activity_dialog_follows_the_profile(pool: PgPool) {
+    let (cookies, _) = setup(&pool).await;
+    let holiday = htmx_get(
+        cookies.app.clone(),
+        "/calendar/new?kind=holiday&date=2027-01-10",
+        &cookies.tl,
+    )
+    .await;
+    assert_eq!(holiday.status(), StatusCode::OK);
+    let holiday = body_text(holiday).await;
+    assert!(!holiday.contains("<html"));
+    assert!(holiday.contains("name=\"day\" type=\"date\" value=\"2027-01-10\""));
+    assert!(holiday.contains("name=\"kind\" value=\"holiday\" checked"));
+    assert!(holiday.contains("value=\"deliverable\""));
+
+    let deliverable = body_text(
+        htmx_get(
+            cookies.app.clone(),
+            "/calendar/new?kind=deliverable&date=2027-01-10",
+            &cookies.tl,
+        )
+        .await,
+    )
+    .await;
+    assert!(deliverable.contains("name=\"committed_date\" type=\"date\" value=\"2027-01-10\""));
+
+    let absence = body_text(
+        htmx_get(
+            cookies.app.clone(),
+            "/calendar/new?date=2027-01-10",
+            &cookies.tl,
+        )
+        .await,
+    )
+    .await;
+    assert!(absence.contains("name=\"user_id\""));
+    assert!(absence.contains("name=\"start_date\" type=\"date\" value=\"2027-01-10\""));
+    assert!(absence.contains("Por horas"));
+
+    let dev = body_text(
+        htmx_get(
+            cookies.app.clone(),
+            "/calendar/new?kind=holiday&date=2027-01-10",
+            &cookies.dev_a,
+        )
+        .await,
+    )
+    .await;
+    assert!(!dev.contains("name=\"user_id\""));
+    assert!(!dev.contains("name=\"kind\""));
+    assert!(dev.contains("name=\"start_date\""));
+
+    let manager = htmx_get(cookies.app.clone(), "/calendar/new", &cookies.manager).await;
+    assert_eq!(manager.status(), StatusCode::FORBIDDEN);
 }

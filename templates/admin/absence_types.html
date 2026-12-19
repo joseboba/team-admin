@@ -1,75 +1,37 @@
 {% extends "base.html" %}
 {% block title %}Tipos de ausencia · Portal de equipo{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Tipos de ausencia</h1><p>Define qué clases de ausencia puede pedir el equipo.</p></div></div>
-<div class="table-wrap">
-    <table class="table">
-        <thead>
-            <tr>
-                <th scope="col">Código</th>
-                <th scope="col">Nombre</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Cupo</th>
-                <th scope="col">Estado</th>
-                <th scope="col"><span class="visually-hidden">Acciones</span></th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for row in rows %}
-            <tr{% if !row.active %} class="is-inactive"{% endif %}>
-                <td class="primary">{{ row.code }}</td>
-                <td colspan="5">
-                    <form method="post" action="/admin/absence-types/{{ row.id }}" class="form-inline">
-                        <div class="field">
-                            <label for="name-{{ row.id }}">Nombre</label>
-                            <input id="name-{{ row.id }}" name="name" type="text" value="{{ row.name }}" maxlength="60" required>
-                        </div>
-                        <span class="chip is-neutral">{{ row.unit_label }}</span>
-                        <span class="chip is-neutral">cupo {{ row.period_label }}</span>
-                        <div class="field">
-                            <label for="active-{{ row.id }}">Estado</label>
-                            <select id="active-{{ row.id }}" name="active">
-                                <option value="true"{% if row.active %} selected{% endif %}>Activo</option>
-                                <option value="false"{% if !row.active %} selected{% endif %}>Inactivo</option>
-                            </select>
-                        </div>
-                        <button type="submit" class="btn is-quiet is-small">Guardar</button>
-                    </form>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+<div class="page-head">
+    <div><h1>Tipos de ausencia</h1><p>Qué clases de ausencia puede pedir el equipo y cómo se miden.</p></div>
+    <div class="actions"><a class="btn" href="/admin/absence-types/new" data-dialog>{% include "icons/add.html" %}Nuevo tipo</a></div>
 </div>
-<section class="section">
-    <h2>Nuevo tipo</h2>
-    <form method="post" action="/admin/absence-types" class="form">
-        <div class="field">
-            <label for="code">Código</label>
-            <input id="code" name="code" type="text" maxlength="30" required>
-            <p class="hint">Minúsculas y guion bajo.</p>
-        </div>
-        <div class="field">
-            <label for="name">Nombre</label>
-            <input id="name" name="name" type="text" maxlength="60" required>
-        </div>
-        <div class="form-grid">
-            <div class="field">
-                <label for="unit">Unidad</label>
-                <select id="unit" name="unit">
-                    <option value="day">Días</option>
-                    <option value="hour">Horas</option>
-                </select>
-            </div>
-            <div class="field">
-                <label for="quota_period">Periodo del cupo</label>
-                <select id="quota_period" name="quota_period">
-                    <option value="year">Anual</option>
-                    <option value="month">Mensual</option>
-                </select>
-            </div>
-        </div>
-        <div class="actions"><button type="submit" class="btn">Crear tipo</button></div>
-    </form>
+<section id="zone">
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Se mide en</th>
+                    <th scope="col">Cupo</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col" class="acts"><span class="visually-hidden">Acciones</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                <tr{% if !row.active %} class="is-inactive"{% endif %}>
+                    <td class="primary"><span class="with-dot c-{{ row.color }}"><span class="dot"></span>{{ row.name }}</span></td>
+                    <td>{{ row.measure_label }}</td>
+                    <td>{{ row.period_label }}</td>
+                    <td>{% if row.active %}<span class="chip is-green">Activo</span>{% else %}<span class="chip is-neutral">Inactivo</span>{% endif %}</td>
+                    <td class="acts">
+                        <a class="icon" href="/admin/absence-types/{{ row.id }}/edit" data-dialog aria-label="Editar {{ row.name }}">{% include "icons/edit.html" %}</a>
+                        <a class="icon is-danger" href="/admin/absence-types/{{ row.id }}/delete" data-dialog aria-label="Eliminar {{ row.name }}">{% include "icons/delete.html" %}</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </section>
 {% endblock %}

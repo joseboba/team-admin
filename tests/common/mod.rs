@@ -153,6 +153,47 @@ pub async fn request_as(
     send(app, builder.body(Body::from(encode_form(form))).unwrap()).await
 }
 
+pub async fn htmx_get(app: Router, path: &str, cookie: &str) -> Response<Body> {
+    send(
+        app,
+        Request::get(path)
+            .header(COOKIE, cookie)
+            .header("hx-request", "true")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
+pub async fn htmx_post(
+    app: Router,
+    path: &str,
+    form: &[(&str, &str)],
+    cookie: &str,
+) -> Response<Body> {
+    send(
+        app,
+        Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("origin", "http://localhost")
+            .header("sec-fetch-site", "same-origin")
+            .header("hx-request", "true")
+            .header(COOKIE, cookie)
+            .body(Body::from(encode_form(form)))
+            .unwrap(),
+    )
+    .await
+}
+
+pub fn header(response: &Response<Body>, name: &str) -> Option<String> {
+    response
+        .headers()
+        .get(name)
+        .map(|value| value.to_str().unwrap().to_string())
+}
+
 pub async fn post_form(
     app: Router,
     path: &str,

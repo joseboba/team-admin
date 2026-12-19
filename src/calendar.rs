@@ -18,8 +18,6 @@ const MONTH_NAMES: [&str; 12] = [
     "diciembre",
 ];
 
-const MAX_MARKS: usize = 3;
-
 pub struct Month {
     pub first: Date,
     pub last: Date,
@@ -31,44 +29,9 @@ pub struct Month {
     pub numbers: Vec<u8>,
 }
 
-pub struct Cell {
-    pub class: &'static str,
-    pub text: String,
-    pub title: String,
-}
-
-pub struct Mark {
-    pub tone: &'static str,
-    pub text: String,
-    pub title: String,
-}
-
-impl Mark {
-    pub fn new(tone: &'static str, text: String) -> Mark {
-        Mark {
-            tone,
-            title: text.clone(),
-            text,
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct Dates {
     year: i32,
-}
-
-pub struct Day {
-    pub number: u8,
-    pub filler: bool,
-    pub weekend: bool,
-    pub today: bool,
-    pub marks: Vec<Mark>,
-}
-
-pub struct GridRow {
-    pub label: String,
-    pub cells: Vec<Cell>,
 }
 
 pub fn month_key(date: Date) -> String {
@@ -128,12 +91,28 @@ pub fn short_name(name: &str) -> String {
     }
 }
 
-fn cap_marks(mut marks: Vec<Mark>) -> Vec<Mark> {
-    if marks.len() > MAX_MARKS {
-        let hidden = marks.split_off(MAX_MARKS);
-        marks.push(Mark::new("is-neutral", format!("+{} más", hidden.len())));
-    }
-    marks
+const WEEKDAY_NAMES: [&str; 7] = [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+    "domingo",
+];
+
+pub fn day_title(date: Date) -> String {
+    let name = WEEKDAY_NAMES[usize::from(date.weekday().number_days_from_monday())];
+    let mut letters = name.chars();
+    let head: String = letters
+        .next()
+        .map(|letter| letter.to_uppercase().chain(letters).collect())
+        .unwrap_or_default();
+    format!("{head} {}", date.day())
+}
+
+pub fn month_name(date: Date) -> &'static str {
+    MONTH_NAMES[usize::from(u8::from(date.month())) - 1]
 }
 
 pub fn is_weekend(date: Date) -> bool {
@@ -197,25 +176,6 @@ impl Month {
         self.numbers
             .iter()
             .filter_map(|day| self.first.replace_day(*day).ok())
-    }
-
-    pub fn layout(&self, today: Date, marks: impl Fn(Date) -> Vec<Mark>) -> Vec<Day> {
-        let offset = self.first.weekday().number_days_from_monday();
-        let fillers = (0..offset).map(|_| Day {
-            number: 0,
-            filler: true,
-            weekend: false,
-            today: false,
-            marks: Vec::new(),
-        });
-        let days = self.days().map(|date| Day {
-            number: date.day(),
-            filler: false,
-            weekend: is_weekend(date),
-            today: date == today,
-            marks: cap_marks(marks(date)),
-        });
-        fillers.chain(days).collect()
     }
 }
 

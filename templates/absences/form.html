@@ -1,0 +1,35 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{{ action }}" class="mform" data-absence novalidate>
+    <h2 id="modal-title">{{ title }}</h2>
+    {% if let Some(picker) = picker %}{% include "ui/picker.html" %}{% else if fields.picker == "1" %}<input type="hidden" name="picker" value="1">{% endif %}
+    {{ ui::general(errors) }}
+    {% if let Some(people) = people %}
+    {{ ui::select("user_id", "Persona", people, errors) }}
+    {% endif %}
+    <div class="tf up{% if errors.has("absence_type_id") %} invalid{% endif %}">
+        <select id="f-absence_type_id" name="absence_type_id" data-type-select{% if errors.has("absence_type_id") %} aria-invalid="true" aria-describedby="e-absence_type_id"{% endif %}>
+            {% for option in types %}<option value="{{ option.id }}" data-measure="{{ option.measure }}"{% if option.selected %} selected{% endif %}>{{ option.name }} ({{ option.measure_label }})</option>{% endfor %}
+        </select>
+        <label for="f-absence_type_id">Tipo</label>
+        {% if let Some(message) = errors.on("absence_type_id") %}<small class="err" id="e-absence_type_id">{{ message }}</small>{% endif %}
+    </div>
+    <div class="row dates">
+        {{ ui::input("date", "start_date", "Desde", fields.start_date, errors, true, "off") }}
+        <div class="days-only">{{ ui::input("date", "end_date", "Hasta", fields.end_date, errors, true, "off") }}</div>
+    </div>
+    <div class="byh-switch">
+        <label class="sw"><input class="byh" type="checkbox" name="hours_mode" value="on"{% if by_hours %} checked{% endif %}><i></i>Por horas (no el día completo)</label>
+        {% if let Some(message) = errors.on("hours_mode") %}<small class="err">{{ message }}</small>{% endif %}
+    </div>
+    <div class="row hours-only">
+        {{ ui::input("time", "start_time", "Desde las", fields.start_time, errors, true, "off") }}
+        {{ ui::input("time", "end_time", "Hasta las", fields.end_time, errors, true, "off") }}
+        <p class="hint hours-note"></p>
+    </div>
+    {{ ui::area("note", "Nota (opcional)", fields.note, errors) }}
+    {{ ui::colors("color", fields.color, true, "Color") }}
+    <div class="dacts">
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{{ submit_label }}</button>
+    </div>
+</form>

@@ -1,0 +1,22 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{{ action }}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar cupo{% else %}Nuevo cupo{% endif %}</h2>
+    {{ ui::general(errors) }}
+    {% if editing %}
+    <div class="tf up"><input id="f-person-fixed" value="{{ person }}" disabled><label for="f-person-fixed">Persona</label></div>
+    <div class="row">
+        <div class="tf up"><input id="f-type-fixed" value="{{ type_name }}" disabled><label for="f-type-fixed">Tipo</label></div>
+        <div class="tf up"><input id="f-period-fixed" value="{{ period }}" disabled><label for="f-period-fixed">Periodo</label></div>
+    </div>
+    {% else %}
+    {{ ui::select("user_id", "Persona", people, errors) }}
+    {{ ui::select("absence_type_id", "Tipo", types, errors) }}
+    {{ ui::input("date", "period_start", "Inicio del periodo", period_start, errors, true, "off") }}
+    {% endif %}
+    {{ ui::input("text", "amount", "Cupo", amount, errors, false, "off") }}
+    {% if editing %}<p class="hint">{{ unit_hint }}.</p>{% else %}<p class="hint">Los cupos anuales empiezan el 1 de enero y los mensuales el día 1 del mes.</p>{% endif %}
+    <div class="dacts">
+        <a class="btn is-text" href="/admin/quotas" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Guardar cupo{% endif %}</button>
+    </div>
+</form>

@@ -1,65 +1,31 @@
-{% extends "base.html" %}
-{% block title %}{% if editing %}Editar entregable{% else %}Nuevo entregable{% endif %} · Portal de equipo{% endblock %}
-{% block content %}
-<div class="page-head">
-    <div><h1>{% if editing %}Editar entregable{% else %}Nuevo entregable{% endif %}</h1>{% if jira_linked %}<p>Viene de Jira: el título, el responsable, el release y el estado se sincronizan desde allá.</p>{% endif %}</div>
-    <div class="actions"><a class="btn is-quiet" href="{% if editing %}/deliverables/{{ id }}{% else %}/deliverables{% endif %}">Volver</a></div>
-</div>
-<form method="post" action="{% if editing %}/deliverables/{{ id }}{% else %}/deliverables{% endif %}" class="form">
+{% import "ui/fields.html" as ui %}
+<form method="post" action="{{ action }}" class="mform" novalidate>
+    <h2 id="modal-title">{% if editing %}Editar entregable{% else %}{% if picker.is_some() %}Nueva actividad{% else %}Nuevo entregable{% endif %}{% endif %}</h2>
+    {% if let Some(picker) = picker %}{% include "ui/picker.html" %}{% endif %}
+    {% if jira_linked %}<p class="lead">Viene de Jira: el título, el responsable, el release y el estado se sincronizan desde allá.</p>{% endif %}
+    {{ ui::general(errors) }}
     {% if !jira_linked %}
-    <div class="field">
-        <label for="title">Título</label>
-        <input id="title" name="title" type="text" value="{{ title }}" maxlength="300" required>
-    </div>
-    <div class="form-grid">
-        <div class="field">
-            <label for="owner_id">Responsable</label>
-            <select id="owner_id" name="owner_id">
-                <option value="">Sin responsable</option>
-                {% for option in owners %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="field">
-            <label for="release_id">Release</label>
-            <select id="release_id" name="release_id">
-                <option value="">Sin release</option>
-                {% for option in releases %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-            </select>
-        </div>
+    {{ ui::input("text", "title", "Título", fields.title, errors, false, "off") }}
+    <div class="row">
+        {{ ui::select("owner_id", "Responsable", owners, errors) }}
+        {{ ui::select("release_id", "Release", releases, errors) }}
     </div>
     {% endif %}
-    <div class="form-grid">
-        <div class="field">
-            <label for="pap_key">Clave PAP</label>
-            <input id="pap_key" name="pap_key" type="text" value="{{ pap_key }}" maxlength="30">
-            <p class="hint">Por ejemplo PAP-123.</p>
-        </div>
-        <div class="field">
-            <label for="estimate_days">Estimación en días</label>
-            <input id="estimate_days" name="estimate_days" type="text" inputmode="decimal" value="{{ estimate }}">
-        </div>
+    <div class="row">
+        {{ ui::input("text", "pap_key", "Clave PAP", fields.pap_key, errors, false, "off") }}
+        {{ ui::input("text", "estimate_days", "Estimación en días", fields.estimate_days, errors, false, "off") }}
     </div>
     {% if !editing %}
-    <div class="form-grid">
-        <div class="field">
-            <label for="status">Estado</label>
-            <select id="status" name="status">
-                {% for option in statuses %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-            </select>
-        </div>
-    </div>
-    <div class="form-grid">
-        <div class="field">
-            <label for="committed_date">Fecha comprometida</label>
-            <input id="committed_date" name="committed_date" type="date">
-        </div>
-        <div class="field">
-            <label for="internal_date">Fecha interna</label>
-            <input id="internal_date" name="internal_date" type="date">
-        </div>
+    {{ ui::select("status", "Estado", statuses, errors) }}
+    <div class="row">
+        {{ ui::input("date", "committed_date", "Fecha comprometida", fields.committed_date, errors, true, "off") }}
+        {{ ui::input("date", "internal_date", "Fecha interna", fields.internal_date, errors, true, "off") }}
     </div>
     <p class="hint">Las fechas iniciales quedan registradas sin motivo. Para cambiarlas después se pedirá categoría y nota.</p>
     {% endif %}
-    <div class="actions"><button type="submit" class="btn">{% if editing %}Guardar cambios{% else %}Crear entregable{% endif %}</button></div>
+    {{ ui::colors("color", fields.color, true, "Color") }}
+    <div class="dacts">
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear entregable{% endif %}</button>
+    </div>
 </form>
-{% endblock %}

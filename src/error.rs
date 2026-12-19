@@ -74,11 +74,7 @@ impl From<sqlx::Error> for AppError {
                 Some("users_email_key") => {
                     return AppError::Validation("Ya existe un usuario con ese correo".to_string());
                 }
-                Some(
-                    "users_country_code_fkey"
-                    | "holidays_country_code_fkey"
-                    | "holiday_reviews_country_code_fkey",
-                ) => {
+                Some("users_country_code_fkey" | "holidays_country_code_fkey") => {
                     return AppError::Validation("El país no es válido".to_string());
                 }
                 Some("countries_pkey") => {
@@ -95,7 +91,17 @@ impl From<sqlx::Error> for AppError {
                     );
                 }
                 Some("absence_types_code_key") => {
-                    return AppError::Validation("Ya existe un tipo con ese código".to_string());
+                    return AppError::Validation("Ya existe un tipo con ese nombre".to_string());
+                }
+                Some("absences_unit_matches_type") => {
+                    return AppError::Validation(
+                        "El tipo no admite esa medida: no se mide en días ni en horas".to_string(),
+                    );
+                }
+                Some("absence_types_keep_measure") => {
+                    return AppError::Validation(
+                        "El tipo tiene ausencias que necesitan su medida actual".to_string(),
+                    );
                 }
                 Some("date_change_requests_one_pending") => {
                     return AppError::Validation("Ya hay una propuesta pendiente".to_string());

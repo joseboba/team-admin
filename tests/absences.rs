@@ -95,7 +95,6 @@ async fn request_vacation(
             ("absence_type_id", &vacation),
             ("start_date", start),
             ("end_date", end),
-            ("hours", ""),
             ("note", note),
         ],
         Some(cookie),
@@ -230,13 +229,13 @@ async fn notes_follow_the_visibility_rule(pool: PgPool) {
         &pool,
         seeded.dev_b,
         "permission",
-        "2027-01-20",
-        "2027-01-20",
+        "2027-01-11",
+        "2027-01-11",
         "approved",
         "Nota privada de Beto",
     )
     .await;
-    let path = "/absences/calendar?month=2027-01";
+    let path = "/calendar/day?date=2027-01-11";
 
     let manager = body_text(get_as(session.app.clone(), path, &session.manager).await).await;
     assert!(manager.contains("Ana Dev"));
@@ -245,6 +244,7 @@ async fn notes_follow_the_visibility_rule(pool: PgPool) {
 
     let dev = body_text(get_as(session.app.clone(), path, &session.dev_a).await).await;
     assert!(dev.contains("Nota privada de Ana"));
+    assert!(dev.contains("Beto Dev"));
     assert!(!dev.contains("Nota privada de Beto"));
 
     let tl = body_text(get_as(session.app.clone(), path, &session.tl).await).await;
@@ -277,30 +277,35 @@ async fn overlap_and_cancellation_rules(pool: PgPool) {
     )
     .await;
     assert_eq!(overlap.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(overlap)
+            .await
+            .contains("Se cruza con otra ausencia pendiente o aprobada")
+    );
 
     let foreign = post_form(
         session.app.clone(),
-        &format!("/absences/{pending}/cancel"),
+        &format!("/absences/{pending}/delete"),
         &[],
         Some(&session.dev_b),
     )
     .await;
     assert_eq!(foreign.status(), StatusCode::FORBIDDEN);
 
-    let cancelled = post_form(
+    let deleted = post_form(
         session.app.clone(),
-        &format!("/absences/{pending}/cancel"),
+        &format!("/absences/{pending}/delete"),
         &[],
         Some(&session.dev_a),
     )
     .await;
-    assert_eq!(cancelled.status(), StatusCode::SEE_OTHER);
-    let status: String = sqlx::query_scalar("select status from absences where id = $1")
+    assert_eq!(deleted.status(), StatusCode::SEE_OTHER);
+    let left: i64 = sqlx::query_scalar("select count(*) from absences where id = $1")
         .bind(pending)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(status, "cancelled");
+    assert_eq!(left, 0);
 
     request_vacation(
         &session,
@@ -321,12 +326,36 @@ async fn overlap_and_cancellation_rules(pool: PgPool) {
     .await;
     let denied = post_form(
         session.app.clone(),
-        &format!("/absences/{second}/cancel"),
+        &format!("/absences/{second}/delete"),
         &[],
         Some(&session.dev_a),
     )
     .await;
-    assert_eq!(denied.status(), StatusCode::CONFLICT);
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let cancelled = post_form(
+        session.app.clone(),
+        &format!("/absences/{second}/delete"),
+        &[],
+        Some(&session.tl),
+    )
+    .await;
+    assert_eq!(cancelled.status(), StatusCode::SEE_OTHER);
+    let status: String = sqlx::query_scalar("select status from absences where id = $1")
+        .bind(second)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "cancelled");
+
+    let again = post_form(
+        session.app.clone(),
+        &format!("/absences/{second}/delete"),
+        &[],
+        Some(&session.tl),
+    )
+    .await;
+    assert_eq!(again.status(), StatusCode::CONFLICT);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -348,7 +377,7 @@ async fn manager_cannot_request_absences(pool: PgPool) {
 async fn early_is_requested_in_hours(pool: PgPool) {
     let (session, seeded) = setup(&pool).await;
     let early = type_id(&pool, "early").await.to_string();
-    let form = |hours: &'static str| {
+    let form = |from: &'static str, to: &'static str| {
         let early = early.clone();
         let app = session.app.clone();
         let cookie = session.dev_a.clone();
@@ -360,7 +389,8 @@ async fn early_is_requested_in_hours(pool: PgPool) {
                     ("absence_type_id", &early),
                     ("start_date", "2027-01-12"),
                     ("end_date", ""),
-                    ("hours", hours),
+                    ("start_time", from),
+                    ("end_time", to),
                     ("note", ""),
                 ],
                 Some(&cookie),
@@ -368,8 +398,15 @@ async fn early_is_requested_in_hours(pool: PgPool) {
             .await
         }
     };
-    assert_eq!(form("9").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(form("2").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        form("08:00", "17:00").await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        form("11:00", "10:00").await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(form("09:00", "11:00").await.status(), StatusCode::SEE_OTHER);
     let hours: f64 = sqlx::query_scalar("select hours::float8 from absences where user_id = $1")
         .bind(seeded.dev_a)
         .fetch_one(&pool)
@@ -418,7 +455,7 @@ async fn vacation_balance_skips_holidays_inside_the_absence(pool: PgPool) {
     set_quota(&pool, seeded.dev_a, "vacation", "2027-01-01", "20").await;
     let holiday = post_form(
         session.app.clone(),
-        "/admin/holidays",
+        "/holidays",
         &[
             ("country_code", "GT"),
             ("day", "2027-01-06"),
@@ -457,7 +494,7 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
     let (session, _) = setup(&pool).await;
     let added = post_form(
         session.app.clone(),
-        "/admin/holidays",
+        "/holidays",
         &[
             ("country_code", "gt"),
             ("day", "2027-09-15"),
@@ -466,14 +503,11 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
         Some(&session.tl),
     )
     .await;
-    assert_eq!(
-        common::location(&added).as_deref(),
-        Some("/holidays?month=2027-09")
-    );
+    assert_eq!(common::location(&added).as_deref(), Some("/?month=2027-09"));
 
     let duplicate = post_form(
         session.app.clone(),
-        "/admin/holidays",
+        "/holidays",
         &[
             ("country_code", "GT"),
             ("day", "2027-09-15"),
@@ -483,27 +517,25 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
     )
     .await;
     assert_eq!(duplicate.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(duplicate)
+            .await
+            .contains("Ya hay un festivo marcado ese día para ese país")
+    );
 
     for cookie in [&session.tl, &session.manager, &session.dev_a] {
-        let page = get_as(session.app.clone(), "/holidays?month=2027-09", cookie).await;
+        let page = get_as(session.app.clone(), "/calendar/day?date=2027-09-15", cookie).await;
         assert_eq!(page.status(), StatusCode::OK);
         assert!(body_text(page).await.contains("Independencia"));
     }
-    let calendar = body_text(
-        get_as(
-            session.app.clone(),
-            "/absences/calendar?month=2027-09",
-            &session.dev_a,
-        )
-        .await,
-    )
-    .await;
-    assert!(calendar.contains("class=\"is-neutral\""));
+    let month =
+        body_text(get_as(session.app.clone(), "/?month=2027-09", &session.dev_a).await).await;
+    assert!(month.contains("Independencia · GT"));
 
     let removed = post_form(
         session.app.clone(),
-        "/admin/holidays/delete",
-        &[("country_code", "GT"), ("day", "2027-09-15")],
+        "/holidays/GT/2027-09-15/delete",
+        &[],
         Some(&session.tl),
     )
     .await;
@@ -511,7 +543,7 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
     let page = body_text(
         get_as(
             session.app.clone(),
-            "/holidays?month=2027-09",
+            "/calendar/day?date=2027-09-15",
             &session.manager,
         )
         .await,
@@ -523,19 +555,12 @@ async fn tl_marks_and_removes_holidays_and_everyone_sees_them(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn holiday_admin_routes_reject_manager_and_dev(pool: PgPool) {
     let (session, _) = setup(&pool).await;
-    let routes: [(&str, &[(&str, &str)]); 5] = [
+    let routes: [(&str, &[(&str, &str)]); 4] = [
         (
-            "/admin/holidays",
+            "/holidays",
             &[("country_code", "GT"), ("day", "2027-09-15"), ("name", "X")],
         ),
-        (
-            "/admin/holidays/delete",
-            &[("country_code", "GT"), ("day", "2027-09-15")],
-        ),
-        (
-            "/admin/holidays/review",
-            &[("country_code", "GT"), ("month", "2027-09")],
-        ),
+        ("/holidays/GT/2027-09-15/delete", &[]),
         (
             "/admin/countries",
             &[("code", "SV"), ("name", "El Salvador")],
@@ -556,73 +581,18 @@ async fn holiday_admin_routes_reject_manager_and_dev(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn home_reminder_disappears_after_the_month_is_reviewed(pool: PgPool) {
-    let (session, _) = setup(&pool).await;
-    let month: String = sqlx::query_scalar("select to_char(current_date, 'YYYY-MM')")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let reminder = "Marca los festivos de este mes";
-
-    assert!(
-        body_text(get_as(session.app.clone(), "/", &session.tl).await)
-            .await
-            .contains(reminder)
-    );
-    assert!(
-        !body_text(get_as(session.app.clone(), "/", &session.manager).await)
-            .await
-            .contains(reminder)
-    );
-
-    let reviewed = post_form(
-        session.app.clone(),
-        "/admin/holidays/review",
-        &[("country_code", "GT"), ("month", &month)],
-        Some(&session.tl),
+async fn calendar_shows_the_day_and_the_rail_counts_pending_requests(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "permission",
+        "2027-03-10",
+        "2027-03-10",
+        "approved",
+        "Nota de hoy",
     )
     .await;
-    assert_eq!(reviewed.status(), StatusCode::SEE_OTHER);
-    assert!(
-        !body_text(get_as(session.app.clone(), "/", &session.tl).await)
-            .await
-            .contains(reminder)
-    );
-
-    sqlx::query("insert into countries (code, name) values ('SV', 'El Salvador')")
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert!(
-        !body_text(get_as(session.app.clone(), "/", &session.tl).await)
-            .await
-            .contains(reminder)
-    );
-
-    sqlx::query("update users set country_code = 'SV' where email = 'dev.a@test.local'")
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert!(
-        body_text(get_as(session.app.clone(), "/", &session.tl).await)
-            .await
-            .contains(reminder)
-    );
-}
-
-#[sqlx::test(migrations = "./migrations")]
-async fn home_shows_the_week_and_the_pending_counter(pool: PgPool) {
-    let (session, seeded) = setup(&pool).await;
-    sqlx::query(
-        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, status, note, decided_by, decided_at)
-         select $1, t.id, t.unit, current_date, current_date, 'approved', 'Nota de la semana', $2, now()
-         from absence_types t where t.code = 'permission'",
-    )
-    .bind(seeded.dev_a)
-    .bind(seeded.tl)
-    .execute(&pool)
-    .await
-    .unwrap();
     insert_absence(
         &pool,
         seeded.dev_b,
@@ -633,15 +603,19 @@ async fn home_shows_the_week_and_the_pending_counter(pool: PgPool) {
         "",
     )
     .await;
+    let path = "/calendar/day?date=2027-03-10";
 
-    let tl = body_text(get_as(session.app.clone(), "/", &session.tl).await).await;
-    assert!(tl.contains("<strong>Ana Dev</strong><small>Permiso"));
-    assert!(tl.contains("Nota de la semana"));
-    assert!(tl.contains("<b>1</b>por aprobar"));
+    let tl_home = body_text(get_as(session.app.clone(), "/", &session.tl).await).await;
+    assert!(tl_home.contains("aria-label=\"1 pendientes\""));
+    let tl = body_text(get_as(session.app.clone(), path, &session.tl).await).await;
+    assert!(tl.contains("Ana Dev · Permiso"));
+    assert!(tl.contains("Nota de hoy"));
 
-    let manager = body_text(get_as(session.app.clone(), "/", &session.manager).await).await;
-    assert!(manager.contains("<strong>Ana Dev</strong><small>Permiso"));
-    assert!(!manager.contains("Nota de la semana"));
+    let manager_home = body_text(get_as(session.app.clone(), "/", &session.manager).await).await;
+    assert!(!manager_home.contains("pendientes\""));
+    let manager = body_text(get_as(session.app.clone(), path, &session.manager).await).await;
+    assert!(manager.contains("Ana Dev · Permiso"));
+    assert!(!manager.contains("Nota de hoy"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -651,28 +625,40 @@ async fn tl_manages_types_quotas_and_countries(pool: PgPool) {
         session.app.clone(),
         "/admin/absence-types",
         &[
-            ("code", "medical"),
-            ("name", "Cita medica"),
-            ("unit", "hour"),
+            ("name", "Cita médica"),
+            ("measure", "hours"),
             ("quota_period", "month"),
+            ("color", "coral"),
         ],
         Some(&session.tl),
     )
     .await;
     assert_eq!(created.status(), StatusCode::SEE_OTHER);
+    let row: (String, String, String) =
+        sqlx::query_as("select code, unit, color from absence_types where name = 'Cita médica'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("cita_medica".into(), "hour".into(), "coral".into()));
+
     let bad = post_form(
         session.app.clone(),
         "/admin/absence-types",
         &[
-            ("code", "Bad Code"),
-            ("name", "X"),
-            ("unit", "day"),
+            ("name", "123"),
+            ("measure", "days"),
             ("quota_period", "year"),
+            ("color", "teal"),
         ],
         Some(&session.tl),
     )
     .await;
     assert_eq!(bad.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(bad)
+            .await
+            .contains("El nombre debe incluir letras")
+    );
 
     let vacation = type_id(&pool, "vacation").await.to_string();
     let user = seeded.dev_a.to_string();
@@ -702,16 +688,9 @@ async fn tl_manages_types_quotas_and_countries(pool: PgPool) {
     )
     .await;
     assert_eq!(misaligned.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let page = body_text(
-        get_as(
-            session.app.clone(),
-            "/admin/quotas?period=2027-06-10",
-            &session.tl,
-        )
-        .await,
-    )
-    .await;
-    assert!(page.contains("value=\"15\""));
+    let page = body_text(get_as(session.app.clone(), "/admin/quotas", &session.tl).await).await;
+    assert!(page.contains("15 días"));
+    assert!(page.contains("Ana Dev"));
 
     let country = post_form(
         session.app.clone(),
@@ -725,5 +704,6 @@ async fn tl_manages_types_quotas_and_countries(pool: PgPool) {
     assert!(list.contains("El Salvador"));
     let types =
         body_text(get_as(session.app.clone(), "/admin/absence-types", &session.tl).await).await;
-    assert!(types.contains("Cita medica"));
+    assert!(types.contains("Cita médica"));
+    assert!(types.contains("Horas"));
 }
