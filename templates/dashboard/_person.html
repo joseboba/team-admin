@@ -1,0 +1,11 @@
+<section class="card detail" id="person-detail">
+    <header>
+        <div><h2>{{ detail.name }}</h2><p>{{ detail.sub }}</p></div>
+        <button type="button" class="tview" data-table-toggle aria-pressed="false">Ver tabla</button>
+    </header>
+    <div class="legend"><span><i class="key-sw ln s1"></i>Rendimiento de la persona</span><span><i class="key-sw ln ctx"></i>Promedio del equipo</span></div>
+    {% let chart = detail.chart %}{% let empty = "Aún no hay rendimiento calculado en estos meses." %}{% include "charts/_line.html" %}
+    <div class="facts">
+        {% for fact in detail.facts %}<div><b>{{ fact.value }}</b>{{ fact.label }}</div>{% endfor %}
+    </div>
+</section>

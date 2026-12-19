@@ -1,0 +1,7 @@
+<table class="data" aria-label="{{ chart.title }}">
+    <thead><tr>{% for cell in chart.table.head %}<th scope="col">{{ cell }}</th>{% endfor %}</tr></thead>
+    <tbody>
+        {% for row in chart.table.rows %}<tr>{% for cell in row %}{% if loop.first %}<th scope="row">{{ cell }}</th>{% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}</tr>
+        {% endfor %}
+    </tbody>
+</table>

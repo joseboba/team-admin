@@ -77,6 +77,8 @@ pub struct Upcoming {
     pub when: String,
     pub title: String,
     pub detail: String,
+    pub previous: Option<String>,
+    pub note: Option<String>,
     pub status: Assessment,
 }
 
@@ -365,22 +367,16 @@ pub async fn upcoming(pool: &PgPool, today: Date) -> Result<Vec<Upcoming>, AppEr
                     record.delivered, record.total
                 ),
             });
-            if let Some(previous) = record
-                .previous_dev_end_date
-                .filter(|previous| Some(*previous) != record.dev_end_date)
-            {
-                detail.push(format!("antes {}", dates.day(previous)));
-            }
-            if let Some(note) = &status.note
-                && status.tone == "late"
-            {
-                detail.push(note.clone());
-            }
             Upcoming {
                 id: record.id,
                 when: record.dev_end_date.map_or(String::new(), short_day),
                 title: record.title.clone(),
                 detail: detail.join(" · "),
+                previous: record
+                    .previous_dev_end_date
+                    .filter(|previous| Some(*previous) != record.dev_end_date)
+                    .map(|date| dates.day(date)),
+                note: status.note.clone().filter(|_| status.tone == "late"),
                 status,
             }
         })

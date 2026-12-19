@@ -20,8 +20,9 @@
         </div>
         <nav aria-label="Principal">
             <a href="/"{% if nav.at("/") %} aria-current="page"{% endif %}>{% include "icons/calendar.html" %}<span class="label">Calendario</span></a>
+            <a href="/dashboard"{% if nav.at("/dashboard") %} aria-current="page"{% endif %}>{% include "icons/dashboard.html" %}<span class="label">Dashboard</span></a>
             <a href="/deliverables"{% if nav.at("/deliverables") %} aria-current="page"{% endif %}>{% include "icons/deliverable.html" %}<span class="label">Entregables</span></a>
-            {% if nav.is_tl || nav.is_manager %}<a href="/roadmap"{% if nav.at("/roadmap") %} aria-current="page"{% endif %}>{% include "icons/flag.html" %}<span class="label">Roadmap</span></a>{% endif %}
+            {% if nav.is_tl || nav.is_manager %}<a href="/roadmap"{% if nav.at("/roadmap") %} aria-current="page"{% endif %}>{% include "icons/roadmap.html" %}<span class="label">Roadmap</span></a>{% endif %}
             <a href="/releases"{% if nav.at("/releases") %} aria-current="page"{% endif %}>{% include "icons/release.html" %}<span class="label">Releases</span></a>
             {% if nav.is_tl %}
             <h3><span class="label">Aprobaciones</span></h3>

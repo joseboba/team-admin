@@ -6,6 +6,7 @@ pub mod calendar;
 pub mod charts;
 pub mod config;
 pub mod countries;
+pub mod dashboard;
 pub mod deliverables;
 pub mod error;
 pub mod forms;

@@ -268,7 +268,7 @@
     document.documentElement.addEventListener("pointerleave", hideTip);
 
     const selectPerson = (row) =>
-        $$("tr[data-pick]").forEach((other) => other.setAttribute("aria-selected", String(other === row)));
+        $$("tr[data-pick]").forEach((other) => other.setAttribute("aria-current", String(other === row)));
 
     document.addEventListener("click", (event) => {
         const toggle = event.target.closest("[data-table-toggle]");

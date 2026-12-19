@@ -1,0 +1,8 @@
+<div class="page-head">
+    <div><h1>{{ heading }}</h1><p>{{ subtitle }}</p></div>
+    <div class="month" role="group" aria-label="Mes">
+        <a class="icon" href="{{ month.prev_href }}" hx-get="{{ month.prev_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true" aria-label="Mes anterior">{% include "icons/prev.html" %}</a>
+        <strong>{{ month.title }}</strong>
+        <a class="icon" href="{{ month.next_href }}" hx-get="{{ month.next_href }}" hx-target="#zone" hx-select="#zone" hx-swap="outerHTML" hx-push-url="true" aria-label="Mes siguiente">{% include "icons/next.html" %}</a>
+    </div>
+</div>

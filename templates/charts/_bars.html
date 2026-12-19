@@ -1,0 +1,16 @@
+{% if !chart.has_data %}
+<p class="note">{{ empty }}</p>
+{% else %}
+<svg class="chart" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ chart.title }}">
+    {% for line in chart.grid %}
+    <line class="{% if line.strong %}axis{% else %}grid{% endif %}" x1="{{ line.pos }}" x2="{{ line.pos }}" y1="{{ chart.grid_top }}" y2="{{ chart.grid_bottom }}"/>
+    <text class="tick" x="{{ line.pos }}" y="{{ chart.tick_y }}" text-anchor="middle">{{ line.label }}</text>
+    {% endfor %}
+    {% for row in chart.rows %}
+    <text class="lab" x="{{ row.label_x }}" y="{{ row.text_y }}" text-anchor="end">{{ row.label }}</text>
+    {% if let Some(path) = row.path %}<path class="bar {{ row.class }}" d="{{ path }}" data-tip-title="{{ row.tip_title }}" data-tip="{{ row.tip }}"/>{% endif %}
+    <text class="val" x="{{ row.value_x }}" y="{{ row.text_y }}">{{ row.value_text }}</text>
+    {% endfor %}
+</svg>
+{% endif %}
+{% include "charts/_data.html" %}

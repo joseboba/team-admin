@@ -7,8 +7,8 @@ use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::state::AppState;
 use crate::{
-    absence_types, absences, assets, auth, countries, deliverables, health, holidays, home, quotas,
-    releases, roadmap, security, users,
+    absence_types, absences, assets, auth, countries, dashboard, deliverables, health, holidays,
+    home, quotas, releases, roadmap, security, users,
 };
 
 pub fn build_router(state: AppState) -> Router {
@@ -153,6 +153,8 @@ pub fn build_router(state: AppState) -> Router {
             "/releases/{id}/delete",
             get(releases::delete_confirm).post(releases::delete),
         )
+        .route("/dashboard", get(dashboard::index))
+        .route("/dashboard/people/{id}", get(dashboard::person))
         .route("/roadmap", get(roadmap::index))
         .route("/roadmap/milestones/new", get(roadmap::new_form))
         .route("/roadmap/milestones", post(roadmap::create))

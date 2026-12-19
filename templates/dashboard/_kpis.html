@@ -1,0 +1,9 @@
+<section class="kpis" aria-label="Resumen del mes">
+    {% for kpi in kpis %}
+    <div class="kpi">
+        <span>{{ kpi.label }}</span>
+        <b>{{ kpi.value }}</b>
+        <small>{{ kpi.detail }}{% if let Some(delta) = kpi.delta %} · <span class="delta {{ delta.tone }}">{% if delta.tone == "good" %}<span class="visually-hidden">Mejora: </span>{% else if delta.tone == "bad" %}<span class="visually-hidden">Empeora: </span>{% endif %}{% if delta.tone != "flat" %}{% if delta.up %}{% include "icons/trend_up.html" %}{% else %}{% include "icons/trend_down.html" %}{% endif %}{% endif %}{{ delta.text }}</span> {{ delta.versus }}{% endif %}</small>
+    </div>
+    {% endfor %}
+</section>

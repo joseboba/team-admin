@@ -27,12 +27,12 @@ pub struct WeekLine {
 }
 
 pub struct BalanceRow {
-    person: String,
-    type_name: String,
-    quota: String,
-    used: String,
-    pending: String,
-    left: String,
+    pub person: String,
+    pub type_name: String,
+    pub quota: String,
+    pub used: String,
+    pub pending: String,
+    pub left: String,
 }
 
 pub struct TypeOption {
@@ -340,7 +340,7 @@ fn balance_rows(records: Vec<BalanceRecord>) -> Vec<BalanceRow> {
         .collect()
 }
 
-async fn balances(
+pub async fn balances(
     pool: &PgPool,
     reference: Date,
     user: Option<i64>,
