@@ -1,6 +1,6 @@
 # Portal de equipo Fintech: plan de la POC
 
-Fecha: 2026-12-19. Estado: plan y diseño (`DESIGN.md`) aprobados por el TL; construcción por fases en curso, sin despliegue hasta tener las cuentas de hosting.
+Fecha: 2026-12-19. Estado: plan y diseño (`ARCHITECTURE.md`) aprobados por el TL; construcción por fases en curso, sin despliegue hasta tener las cuentas de hosting.
 
 ## Objetivo
 

@@ -1,4 +1,4 @@
-# DESIGN.md: Portal de equipo Fintech (POC en Rust)
+# ARCHITECTURE.md: Portal de equipo Fintech (POC en Rust)
 
 Fecha: 2026-12-19. Se basa en `/home/jebo/Documents/Personal/portal-equipo/PLAN.md` (aprobado) y `/home/jebo/Documents/Personal/portal-equipo/ROADMAP.md`.
 
