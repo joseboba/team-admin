@@ -1,0 +1,14 @@
+<form method="post" action="{{ action }}" class="mform" novalidate>
+    <h2 id="modal-title">{{ title }}</h2>
+    <p class="lead">{{ message }}</p>
+    {% if let Some(error) = error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    {% for (name, value) in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="dacts">
+        {% if notice_only %}
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Entendido</a>
+        {% else %}
+        <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Conservar</a>
+        <button type="submit" class="btn is-danger">{{ confirm_label }}</button>
+        {% endif %}
+    </div>
+</form>

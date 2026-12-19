@@ -1,0 +1,46 @@
+{% macro input(kind, name, label, value, errors, up, auto) %}
+<div class="tf{% if up %} up{% endif %}{% if errors.has(name) %} invalid{% endif %}">
+    <input id="f-{{ name }}" name="{{ name }}" type="{{ kind }}" value="{{ value }}" placeholder=" " autocomplete="{{ auto }}"{% if errors.has(name) %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}>
+    <label for="f-{{ name }}">{{ label }}</label>
+    {% if let Some(message) = errors.on(name) %}<small class="err" id="e-{{ name }}">{{ message }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro area(name, label, value, errors) %}
+<div class="tf{% if errors.has(name) %} invalid{% endif %}">
+    <textarea id="f-{{ name }}" name="{{ name }}" placeholder=" "{% if errors.has(name) %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}>{{ value }}</textarea>
+    <label for="f-{{ name }}">{{ label }}</label>
+    {% if let Some(message) = errors.on(name) %}<small class="err" id="e-{{ name }}">{{ message }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro select(name, label, options, errors) %}
+<div class="tf up{% if errors.has(name) %} invalid{% endif %}">
+    <select id="f-{{ name }}" name="{{ name }}"{% if errors.has(name) %} aria-invalid="true" aria-describedby="e-{{ name }}"{% endif %}>
+        {% for option in options %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+    </select>
+    <label for="f-{{ name }}">{{ label }}</label>
+    {% if let Some(message) = errors.on(name) %}<small class="err" id="e-{{ name }}">{{ message }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro general(errors) %}
+{% if let Some(message) = errors.general() %}<p class="form-error" role="alert">{{ message }}</p>{% endif %}
+{% endmacro %}
+
+{% macro switch(name, label, checked) %}
+<label class="sw"><input type="checkbox" name="{{ name }}" value="on"{% if checked %} checked{% endif %}><i></i>{{ label }}</label>
+{% endmacro %}
+
+{% macro colors(name, selected, optional, label) %}
+<fieldset class="colors">
+    <legend>{{ label }}</legend>
+    {% if optional %}<label><input type="radio" name="{{ name }}" value=""{% if selected == "" %} checked{% endif %}><i class="auto"></i><span class="visually-hidden">Predeterminado</span></label>{% endif %}
+    <label class="c-teal"><input type="radio" name="{{ name }}" value="teal"{% if selected == "teal" %} checked{% endif %}><i></i><span class="visually-hidden">Turquesa</span></label>
+    <label class="c-amber"><input type="radio" name="{{ name }}" value="amber"{% if selected == "amber" %} checked{% endif %}><i></i><span class="visually-hidden">Ámbar</span></label>
+    <label class="c-coral"><input type="radio" name="{{ name }}" value="coral"{% if selected == "coral" %} checked{% endif %}><i></i><span class="visually-hidden">Coral</span></label>
+    <label class="c-green"><input type="radio" name="{{ name }}" value="green"{% if selected == "green" %} checked{% endif %}><i></i><span class="visually-hidden">Verde</span></label>
+    <label class="c-violet"><input type="radio" name="{{ name }}" value="violet"{% if selected == "violet" %} checked{% endif %}><i></i><span class="visually-hidden">Violeta</span></label>
+    <label class="c-slate"><input type="radio" name="{{ name }}" value="slate"{% if selected == "slate" %} checked{% endif %}><i></i><span class="visually-hidden">Gris</span></label>
+</fieldset>
+{% endmacro %}

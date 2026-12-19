@@ -14,6 +14,7 @@ pub mod releases;
 pub mod routes;
 pub mod security;
 pub mod state;
+pub mod ui;
 pub mod users;
 
 use axum::Router;

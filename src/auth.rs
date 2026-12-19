@@ -60,6 +60,8 @@ pub struct CurrentUser {
     pub name: String,
     pub role: Role,
     pub path: String,
+    pub pending_absences: i64,
+    pub pending_dates: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -70,6 +72,9 @@ pub struct Nav {
     pub is_tl: bool,
     pub is_manager: bool,
     pub can_request: bool,
+    pub initials: String,
+    pub pending_absences: i64,
+    pub pending_dates: i64,
 }
 
 impl CurrentUser {
@@ -81,11 +86,26 @@ impl CurrentUser {
             is_tl: self.role == Role::Tl,
             is_manager: self.role == Role::Manager,
             can_request: self.role != Role::Manager,
+            initials: initials(&self.name),
+            pending_absences: self.pending_absences,
+            pending_dates: self.pending_dates,
         })
     }
 }
 
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .take(2)
+        .filter_map(|word| word.chars().next())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 impl Nav {
+    pub fn pending_total(&self) -> i64 {
+        self.pending_absences + self.pending_dates
+    }
+
     pub fn at(&self, href: &str) -> bool {
         let exact_only = matches!(href, "/" | "/absences");
         self.path == href || (!exact_only && self.path.starts_with(&format!("{href}/")))
@@ -191,12 +211,25 @@ where
             return Err(AppError::Forbidden.into_response());
         }
         let path = parts.uri.path().to_string();
+        let (pending_absences, pending_dates) = if role == Role::Tl {
+            sqlx::query_as(
+                "select (select count(*) from absences where status = 'pending'),
+                        (select count(*) from date_change_requests where status = 'pending')",
+            )
+            .fetch_one(&app_state.pool)
+            .await
+            .map_err(|error| internal(error.to_string()))?
+        } else {
+            (0, 0)
+        };
         Ok(Auth(
             CurrentUser {
                 id,
                 name,
                 role,
                 path,
+                pending_absences,
+                pending_dates,
             },
             PhantomData,
         ))

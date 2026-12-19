@@ -3,60 +3,58 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
+    <meta name="htmx-config" content='{"includeIndicatorStyles":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":true}]}'>
     <title>{% block title %}Portal de equipo{% endblock %}</title>
     <link rel="stylesheet" href="/static/app.css">
     <script src="/static/htmx-2.0.11.min.js" defer></script>
+    <script src="/static/app.js" defer></script>
 </head>
 <body>
 {% if let Some(nav) = nav %}
-<div class="shell">
-    <aside class="rail">
-        <a class="brand" href="/">Portal de equipo</a>
-        <input type="checkbox" id="menu" class="menu-check" aria-label="Mostrar menú">
-        <label for="menu" class="menu-toggle">Menú</label>
+<div class="shell" id="shell">
+    <aside class="rail" id="rail" aria-label="Navegación">
+        <div class="rail-top">
+            <a class="logo" href="/" aria-label="Inicio">PE</a>
+            <span class="label brand">Portal de equipo</span>
+            <button type="button" class="icon pin" id="pin" aria-pressed="false" aria-label="Fijar menú abierto">{% include "icons/pin.html" %}</button>
+        </div>
         <nav aria-label="Principal">
-            <div class="nav-group">
-                <a href="/"{% if nav.at("/") %} aria-current="page"{% endif %}>Inicio</a>
-                <a href="/absences/calendar"{% if nav.at("/absences/calendar") %} aria-current="page"{% endif %}>Calendario</a>
-                <a href="/holidays"{% if nav.at("/holidays") %} aria-current="page"{% endif %}>Festivos</a>
-                <a href="/deliverables"{% if nav.at("/deliverables") %} aria-current="page"{% endif %}>Entregables</a>
-                <a href="/releases"{% if nav.at("/releases") %} aria-current="page"{% endif %}>Releases</a>
-            </div>
-            <div class="nav-group">
-                <h3>Ausencias</h3>
-                {% if nav.can_request %}<a href="/absences"{% if nav.at("/absences") %} aria-current="page"{% endif %}>Mis ausencias</a>{% endif %}
-                {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances"{% if nav.at("/absences/balances") %} aria-current="page"{% endif %}>Saldos</a>{% endif %}
-            </div>
+            <a href="/"{% if nav.at("/") %} aria-current="page"{% endif %}>{% include "icons/calendar.html" %}<span class="label">Calendario</span></a>
+            <a href="/deliverables"{% if nav.at("/deliverables") %} aria-current="page"{% endif %}>{% include "icons/deliverable.html" %}<span class="label">Entregables</span></a>
+            <a href="/releases"{% if nav.at("/releases") %} aria-current="page"{% endif %}>{% include "icons/release.html" %}<span class="label">Releases</span></a>
             {% if nav.is_tl %}
-            <div class="nav-group">
-                <h3>Aprobaciones</h3>
-                <a href="/absences/inbox"{% if nav.at("/absences/inbox") %} aria-current="page"{% endif %}>Ausencias</a>
-                <a href="/date-requests"{% if nav.at("/date-requests") %} aria-current="page"{% endif %}>Cambios de fecha</a>
-            </div>
+            <h3><span class="label">Aprobaciones</span></h3>
+            <a href="/absences/inbox"{% if nav.at("/absences/inbox") %} aria-current="page"{% endif %}>{% include "icons/check.html" %}<span class="label">Ausencias por aprobar</span>{% if nav.pending_absences > 0 %}<span class="badge" aria-label="{{ nav.pending_absences }} pendientes">{{ nav.pending_absences }}</span>{% endif %}</a>
+            <a href="/date-requests"{% if nav.at("/date-requests") %} aria-current="page"{% endif %}>{% include "icons/schedule.html" %}<span class="label">Cambios de fecha</span>{% if nav.pending_dates > 0 %}<span class="badge" aria-label="{{ nav.pending_dates }} pendientes">{{ nav.pending_dates }}</span>{% endif %}</a>
+            {% endif %}
+            {% if nav.can_request || nav.is_tl || nav.is_manager %}
+            <h3><span class="label">Ausencias</span></h3>
+            {% if nav.can_request %}<a href="/absences"{% if nav.at("/absences") %} aria-current="page"{% endif %}>{% include "icons/absences.html" %}<span class="label">Mis ausencias</span></a>{% endif %}
+            {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances"{% if nav.at("/absences/balances") %} aria-current="page"{% endif %}>{% include "icons/wallet.html" %}<span class="label">Saldos</span></a>{% endif %}
             {% endif %}
             {% if nav.is_tl %}
-            <div class="nav-group">
-                <h3>Administración</h3>
-                <a href="/admin/users"{% if nav.at("/admin/users") %} aria-current="page"{% endif %}>Usuarios</a>
-                <a href="/admin/absence-types"{% if nav.at("/admin/absence-types") %} aria-current="page"{% endif %}>Tipos de ausencia</a>
-                <a href="/admin/quotas"{% if nav.at("/admin/quotas") %} aria-current="page"{% endif %}>Cupos</a>
-                <a href="/admin/countries"{% if nav.at("/admin/countries") %} aria-current="page"{% endif %}>Países</a>
-                <a href="/jira"{% if nav.at("/jira") %} aria-current="page"{% endif %}>Jira</a>
-            </div>
+            <h3><span class="label">Administración</span></h3>
+            <a href="/admin/users"{% if nav.at("/admin/users") %} aria-current="page"{% endif %}>{% include "icons/users.html" %}<span class="label">Usuarios</span></a>
+            <a href="/admin/absence-types"{% if nav.at("/admin/absence-types") %} aria-current="page"{% endif %}>{% include "icons/types.html" %}<span class="label">Tipos de ausencia</span></a>
+            <a href="/admin/quotas"{% if nav.at("/admin/quotas") %} aria-current="page"{% endif %}>{% include "icons/tune.html" %}<span class="label">Cupos</span></a>
+            <a href="/admin/countries"{% if nav.at("/admin/countries") %} aria-current="page"{% endif %}>{% include "icons/public.html" %}<span class="label">Países</span></a>
+            <a href="/jira"{% if nav.at("/jira") %} aria-current="page"{% endif %}>{% include "icons/sync.html" %}<span class="label">Jira</span></a>
             {% endif %}
         </nav>
         <div class="session">
-            <div class="who">{{ nav.name }}<small>{{ nav.label }}</small></div>
-            <a class="link" href="/account/password"{% if nav.at("/account/password") %} aria-current="page"{% endif %}>Contraseña</a>
-            <form method="post" action="/logout"><button type="submit" class="link">Salir</button></form>
+            <div class="who"><span class="avatar" aria-hidden="true">{{ nav.initials }}</span><span class="label">{{ nav.name }}<small>{{ nav.label }}</small></span></div>
+            <a class="link" href="/account/password"{% if nav.at("/account/password") %} aria-current="page"{% endif %}>{% include "icons/lock.html" %}<span class="label">Contraseña</span></a>
+            <form method="post" action="/logout"><button type="submit" class="link">{% include "icons/logout.html" %}<span class="label">Salir</span></button></form>
         </div>
     </aside>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="topbar"><button type="button" class="icon" id="menu-toggle" aria-label="Abrir menú">{% include "icons/menu.html" %}</button><span class="brand">Portal de equipo</span></div>
     <main class="content{% block main_class %}{% endblock %}">
 {% else %}
 <main class="login">
     <div class="login-panel">
-        <a class="brand" href="/">Portal de equipo</a>
+        <span class="logo" aria-hidden="true">PE</span>
+        <span class="brand">Portal de equipo</span>
 {% endif %}
 {% block content %}{% endblock %}
 {% if nav.is_some() %}
@@ -66,5 +64,7 @@
     </div>
 </main>
 {% endif %}
+<dialog id="modal" aria-labelledby="modal-title"><div id="modal-body" hx-boost="true" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></div></dialog>
+<div class="snack" id="snack" role="status" aria-live="polite"></div>
 </body>
 </html>
