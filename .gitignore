@@ -3,3 +3,4 @@ target
 !.env.example
 .impeccable/mocks/
 .impeccable/review/
+.neon
