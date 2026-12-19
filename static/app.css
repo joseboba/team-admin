@@ -311,6 +311,7 @@ a.stat:hover { background: var(--surface-raised); color: var(--text); }
 .stats + .section { margin-top: 2.25rem; }
 .form-inline + .section { margin-top: 1.25rem; }
 .table-wrap + .section, .empty + .section { margin-top: 2.25rem; }
+.table-wrap + .section, .empty + .section { margin-top: 2.25rem; }
 .actions + .hint { margin-top: 0.75rem; }
 .table .nowrap { white-space: nowrap; }
 .table tbody th[scope="row"] { width: 16rem; }
