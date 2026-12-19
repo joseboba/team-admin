@@ -472,6 +472,7 @@ small { color: var(--text-muted); }
 .colors i.auto { background: none; border: 2px dashed var(--text-faint); }
 .colors label:hover i { transform: scale(1.08); }
 .colors input:checked + i { box-shadow: 0 0 0 3px var(--field-bg), 0 0 0 5px var(--c, var(--text-muted)); transform: scale(0.9); }
+.colors + small.err { padding: 0; margin-top: -12px; color: var(--red-fg); font-size: 0.75rem; }
 .colors input:focus-visible + i { outline: 2px solid var(--text-strong); outline-offset: 4px; }
 
 .form-error { padding: 0.75rem 1rem; border-radius: 12px; background: var(--red-bg); color: var(--red-fg); font-weight: 500; margin: 0; max-width: none; }

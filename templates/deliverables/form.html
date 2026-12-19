@@ -23,7 +23,7 @@
     </div>
     <p class="hint">Las fechas iniciales quedan registradas sin motivo. Para cambiarlas después se pedirá categoría y nota.</p>
     {% endif %}
-    {{ ui::colors("color", fields.color, true, "Color") }}
+    {{ ui::colors("color", fields.color, true, "Color", errors) }}
     <div class="dacts">
         <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
         <button type="submit" class="btn">{% if editing %}Guardar{% else %}Crear entregable{% endif %}</button>

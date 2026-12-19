@@ -27,7 +27,7 @@
         <p class="hint hours-note"></p>
     </div>
     {{ ui::area("note", "Nota (opcional)", fields.note, errors) }}
-    {{ ui::colors("color", fields.color, true, "Color") }}
+    {{ ui::colors("color", fields.color, true, "Color", errors) }}
     <div class="dacts">
         <a class="btn is-text" href="{{ cancel_href }}" data-close hx-boost="false">Cancelar</a>
         <button type="submit" class="btn">{{ submit_label }}</button>

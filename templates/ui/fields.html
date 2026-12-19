@@ -32,7 +32,7 @@
 <label class="sw"><input type="checkbox" name="{{ m_name }}" value="on"{% if m_checked %} checked{% endif %}><i></i>{{ m_label }}</label>
 {% endmacro %}
 
-{% macro colors(m_name, m_selected, m_optional, m_label) %}
+{% macro colors(m_name, m_selected, m_optional, m_label, m_errors) %}
 <fieldset class="colors">
     <legend>{{ m_label }}</legend>
     {% if m_optional %}<label><input type="radio" name="{{ m_name }}" value=""{% if m_selected == "" %} checked{% endif %}><i class="auto"></i><span class="visually-hidden">Predeterminado</span></label>{% endif %}
@@ -43,4 +43,5 @@
     <label class="c-violet"><input type="radio" name="{{ m_name }}" value="violet"{% if m_selected == "violet" %} checked{% endif %}><i></i><span class="visually-hidden">Violeta</span></label>
     <label class="c-slate"><input type="radio" name="{{ m_name }}" value="slate"{% if m_selected == "slate" %} checked{% endif %}><i></i><span class="visually-hidden">Gris</span></label>
 </fieldset>
+{% if let Some(message) = m_errors.on(m_name) %}<small class="err" id="e-{{ m_name }}">{{ message }}</small>{% endif %}
 {% endmacro %}

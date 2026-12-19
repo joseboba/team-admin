@@ -8,7 +8,7 @@
         {{ ui::select("quota_period", "Periodo del cupo", periods, errors) }}
     </div>
     {% if locked %}<p class="hint">El tipo ya tiene ausencias o cupos: no puede pasar de horas a días ni cambiar su periodo.</p>{% endif %}
-    {{ ui::colors("color", color, false, "Color en el calendario") }}
+    {{ ui::colors("color", color, false, "Color en el calendario", errors) }}
     {% if editing %}{{ ui::switch("active", "Disponible para solicitudes nuevas", active) }}{% endif %}
     <div class="dacts">
         <a class="btn is-text" href="/admin/absence-types" data-close hx-boost="false">Cancelar</a>
