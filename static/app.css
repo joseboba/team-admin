@@ -361,7 +361,7 @@ a.stat:hover { background: var(--surface-raised); color: var(--text); }
 }
 
 @media (max-width: 54rem) {
-    .shell { grid-template-columns: minmax(0, 1fr); }
+    .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
     .rail { position: static; height: auto; padding: 0.75rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0; }
     .brand { padding: 0 0.25rem; }
     .menu-toggle {
