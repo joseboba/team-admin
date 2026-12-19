@@ -105,6 +105,13 @@ pub fn encode_form(form: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+pub async fn seed_milestones(pool: &PgPool) {
+    sqlx::raw_sql(include_str!("../fixtures/milestones.sql"))
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 pub async fn send(app: Router, request: Request<Body>) -> Response<Body> {
     app.oneshot(request).await.unwrap()
 }

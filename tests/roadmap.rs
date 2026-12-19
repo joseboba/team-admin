@@ -16,6 +16,7 @@ struct Session {
 
 async fn setup(pool: &PgPool) -> Session {
     common::seed_users(pool).await;
+    common::seed_milestones(pool).await;
     let app = common::test_app(pool.clone()).await;
     Session {
         tl: login(app.clone(), "tl@test.local", PASSWORD).await,
@@ -49,7 +50,8 @@ async fn link(pool: &PgPool, title: &str, milestone: i64, status: &str, committe
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn the_roadmap_image_is_seeded_as_fourteen_milestones(pool: PgPool) {
+async fn the_roadmap_fixture_loads_fourteen_milestones(pool: PgPool) {
+    common::seed_milestones(&pool).await;
     let total: i64 = sqlx::query_scalar("select count(*) from milestones")
         .fetch_one(&pool)
         .await
@@ -71,8 +73,30 @@ async fn the_roadmap_image_is_seeded_as_fourteen_milestones(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_freshly_migrated_database_starts_empty_except_for_the_bootstrap_user(pool: PgPool) {
+    let mut config = common::test_config();
+    config.bootstrap_tl = Some(portal_equipo::config::BootstrapTl {
+        email: "tl@example.com".to_string(),
+        name: "TL".to_string(),
+        password: "Temporal-2026-x".to_string(),
+    });
+    portal_equipo::auth::bootstrap_tl(&pool, &config)
+        .await
+        .unwrap();
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from milestones), (select count(*) from deliverables),
+                (select count(*) from users)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(counts, (0, 0, 1));
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn plan_against_real_comes_from_the_linked_deliverables(pool: PgPool) {
     common::seed_users(&pool).await;
+    common::seed_milestones(&pool).await;
     let id = milestone(&pool, "F2026-250").await;
     link(&pool, "Listo", id, "delivered", "2027-01-10").await;
     let open = link(&pool, "Abierto", id, "in_progress", "2027-01-18").await;

@@ -222,6 +222,7 @@ async fn performance_is_missing_when_nobody_was_available(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn capacity_counts_workable_days_absences_and_milestones(pool: PgPool) {
     fixture(&pool).await;
+    common::seed_milestones(&pool).await;
     let capacity = metrics::capacity(&pool, JANUARY, date!(2027 - 02 - 01))
         .await
         .unwrap();
