@@ -249,13 +249,13 @@ async fn current_section_is_marked_in_the_rail(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn month_calendar_marks_show_short_names_and_early_hours(pool: PgPool) {
+async fn month_calendar_marks_show_short_names_and_half_days(pool: PgPool) {
     let (cookies, seeded) = setup(&pool).await;
     insert_approved(&pool, seeded.dev_a, "2027-01-11", "2027-01-11", "").await;
     sqlx::query(
-        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, hours,
-            start_time, end_time, status, decided_by, decided_at)
-         select $1, t.id, t.unit, '2027-01-12', '2027-01-12', 2, '14:00', '16:00', 'approved', $2, now()
+        "insert into absences (user_id, absence_type_id, unit, start_date, end_date, half_day,
+            status, decided_by, decided_at)
+         select $1, t.id, t.unit, '2027-01-12', '2027-01-12', true, 'approved', $2, now()
          from absence_types t where t.code = 'early'",
     )
     .bind(seeded.dev_b)
@@ -267,10 +267,10 @@ async fn month_calendar_marks_show_short_names_and_early_hours(pool: PgPool) {
     let page = home(&cookies, "/?month=2027-01", &cookies.tl).await;
     assert!(page.contains("<span>Ana D.</span>"));
     assert!(page.contains("title=\"Ana Dev · Vacaciones\""));
-    assert!(page.contains("<span>Beto D. · 2 h</span>"));
+    assert!(page.contains("<span>Beto D. · medio día</span>"));
     assert!(page.contains("title=\"Beto Dev · Early\""));
     let panel = home(&cookies, "/calendar/day?date=2027-01-12", &cookies.tl).await;
-    assert!(panel.contains("12 ene 2027 · 14:00 a 16:00 (2 h)"));
+    assert!(panel.contains("12 ene 2027 · medio día"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -283,7 +283,7 @@ async fn absence_dates_read_in_short_spanish(pool: PgPool) {
     assert!(panel.contains("11 al 13 ene 2027"));
     assert!(!panel.contains("2027-01-11"));
     let mine = home(&cookies, "/absences", &cookies.dev_a).await;
-    assert!(mine.contains("<td>28 dic 2025 al 2 ene 2026</td>"));
+    assert!(mine.contains(">28 dic 2025 al 2 ene 2026</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

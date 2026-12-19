@@ -127,6 +127,8 @@ pub struct AbsenceFields {
     #[serde(default)]
     pub hours_mode: String,
     #[serde(default)]
+    pub duration: String,
+    #[serde(default)]
     pub start_time: String,
     #[serde(default)]
     pub end_time: String,
@@ -167,6 +169,7 @@ struct MineRecord {
     start_date: Date,
     end_date: Date,
     hours: Option<f64>,
+    half_day: bool,
     start_time: Option<Time>,
     end_time: Option<Time>,
     status: String,
@@ -183,6 +186,7 @@ struct InboxRecord {
     start_date: Date,
     end_date: Date,
     hours: Option<f64>,
+    half_day: bool,
     start_time: Option<Time>,
     end_time: Option<Time>,
     status: String,
@@ -200,6 +204,7 @@ struct WeekRecord {
     start_date: Date,
     end_date: Date,
     hours: Option<f64>,
+    half_day: bool,
     start_time: Option<Time>,
     end_time: Option<Time>,
     note: Option<String>,
@@ -210,6 +215,7 @@ struct EditRecord {
     user_id: i64,
     absence_type_id: i64,
     unit: String,
+    half_day: bool,
     start_date: Date,
     end_date: Date,
     start_time: Option<Time>,
@@ -226,6 +232,7 @@ struct Valid {
     start: Date,
     end: Date,
     hours: Option<String>,
+    half_day: bool,
     times: Option<(Time, Time)>,
     note: Option<String>,
     color: Option<String>,
@@ -274,7 +281,7 @@ pub fn round2(value: f64) -> f64 {
 }
 
 fn quantity(unit: &str, value: f64) -> String {
-    let value = round2(value);
+    let value = round2(value).to_string().replace('.', ",");
     if unit == "hour" {
         format!("{value} h")
     } else {
@@ -292,8 +299,12 @@ pub fn period_text(
     start: Date,
     end: Date,
     hours: Option<f64>,
+    half_day: bool,
     times: Option<(Time, Time)>,
 ) -> String {
+    if half_day {
+        return format!("{} · medio día", dates.day(start));
+    }
     match (unit, hours, times) {
         ("hour", Some(hours), Some((from, to))) => format!(
             "{} · {} a {} ({})",
@@ -600,6 +611,7 @@ async fn validate(
         _ => requested_hours,
     };
 
+    let half_day = !by_hours && fields.duration == "half";
     let mut hours = None;
     let mut times = None;
     let mut end = end;
@@ -624,13 +636,18 @@ async fn validate(
                 times = Some((from, to));
             }
         }
-    } else if let (Some(start), Some(end)) = (start, end)
-        && end < start
-    {
-        errors.add(
-            "end_date",
-            "La fecha final no puede ser anterior a la inicial".to_string(),
-        );
+    } else if let (Some(start), Some(end)) = (start, end) {
+        if end < start {
+            errors.add(
+                "end_date",
+                "La fecha final no puede ser anterior a la inicial".to_string(),
+            );
+        } else if half_day && end != start {
+            errors.add(
+                "end_date",
+                "El medio día se registra en un solo día".to_string(),
+            );
+        }
     }
 
     let note = forms::opt_text(&fields.note);
@@ -654,6 +671,7 @@ async fn validate(
         start,
         end,
         hours,
+        half_day,
         times,
         note,
         color,
@@ -677,8 +695,8 @@ pub async fn create(
     if let Some(valid) = validate(&state.pool, &user, &fields, None, &mut errors).await? {
         let inserted = sqlx::query(
             "insert into absences
-                (user_id, absence_type_id, unit, start_date, end_date, hours, start_time, end_time, note, color)
-             values ($1, $2, $3, $4, $5, $6::text::numeric, $7, $8, $9, $10)",
+                (user_id, absence_type_id, unit, start_date, end_date, hours, half_day, start_time, end_time, note, color)
+             values ($1, $2, $3, $4, $5, $6::text::numeric, $7, $8, $9, $10, $11)",
         )
         .bind(valid.user_id)
         .bind(valid.type_id)
@@ -686,6 +704,7 @@ pub async fn create(
         .bind(valid.start)
         .bind(valid.end)
         .bind(&valid.hours)
+        .bind(valid.half_day)
         .bind(valid.times.map(|(from, _)| from))
         .bind(valid.times.map(|(_, to)| to))
         .bind(&valid.note)
@@ -717,7 +736,7 @@ async fn load_editable(
     id: i64,
 ) -> Result<EditRecord, AppError> {
     let record: Option<EditRecord> = sqlx::query_as(
-        "select user_id, absence_type_id, unit, start_date, end_date, start_time, end_time,
+        "select user_id, absence_type_id, unit, half_day, start_date, end_date, start_time, end_time,
             status, note, color
          from absences where id = $1",
     )
@@ -754,6 +773,11 @@ pub async fn edit_form(
         end_date: record.end_date.to_string(),
         hours_mode: if by_hours {
             "on".to_string()
+        } else {
+            String::new()
+        },
+        duration: if record.half_day {
+            "half".to_string()
         } else {
             String::new()
         },
@@ -801,7 +825,8 @@ pub async fn update(
         let updated = sqlx::query(
             "update absences
              set user_id = $2, absence_type_id = $3, unit = $4, start_date = $5, end_date = $6,
-                 hours = $7::text::numeric, start_time = $8, end_time = $9, note = $10, color = $11
+                 hours = $7::text::numeric, half_day = $8, start_time = $9, end_time = $10,
+                 note = $11, color = $12
              where id = $1",
         )
         .bind(id)
@@ -811,6 +836,7 @@ pub async fn update(
         .bind(valid.start)
         .bind(valid.end)
         .bind(&valid.hours)
+        .bind(valid.half_day)
         .bind(valid.times.map(|(from, _)| from))
         .bind(valid.times.map(|(_, to)| to))
         .bind(&valid.note)
@@ -923,7 +949,7 @@ pub async fn mine(
     let dates = Dates::new(today);
     let records: Vec<MineRecord> = sqlx::query_as(
         "select a.id, t.name as type_name, coalesce(a.color, t.color) as color, a.unit,
-            a.start_date, a.end_date, a.hours::float8 as hours, a.start_time, a.end_time,
+            a.start_date, a.end_date, a.hours::float8 as hours, a.half_day, a.start_time, a.end_time,
             a.status, a.note
          from absences a join absence_types t on t.id = a.absence_type_id
          where a.user_id = $1
@@ -942,6 +968,7 @@ pub async fn mine(
                 record.start_date,
                 record.end_date,
                 record.hours,
+                record.half_day,
                 times_of(record.start_time, record.end_time),
             ),
             status_label: status_label(&record.status),
@@ -963,7 +990,7 @@ pub async fn mine(
 pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<WeekLine>, AppError> {
     let records: Vec<WeekRecord> = sqlx::query_as(
         "select u.name as person, t.name as type_name, a.unit, a.start_date, a.end_date,
-            a.hours::float8 as hours, a.start_time, a.end_time,
+            a.hours::float8 as hours, a.half_day, a.start_time, a.end_time,
             case when $1 = 'tl' or a.user_id = $2 then a.note end as note
          from absences a
          join users u on u.id = a.user_id
@@ -988,6 +1015,7 @@ pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<We
                 record.start_date,
                 record.end_date,
                 record.hours,
+                record.half_day,
                 times_of(record.start_time, record.end_time),
             ),
             person: record.person,
@@ -1024,9 +1052,10 @@ async fn inbox_rows(
 ) -> Result<Vec<InboxRow>, AppError> {
     let records: Vec<InboxRecord> = sqlx::query_as(
         "select a.id, u.name as person, t.name as type_name, a.unit, t.unit as type_unit,
-            a.start_date, a.end_date, a.hours::float8 as hours, a.start_time, a.end_time, a.status,
+            a.start_date, a.end_date, a.hours::float8 as hours, a.half_day, a.start_time, a.end_time, a.status,
             (case when a.unit = 'day'
                 then business_days(a.start_date, a.end_date, u.country_code)::float8
+                    * case when a.half_day then 0.5 else 1 end
                 when t.unit = 'day' then a.hours::float8 / 8
                 else a.hours::float8 end) as amount,
             case when $1 = 'tl' or a.user_id = $2 then a.note end as note,
@@ -1062,6 +1091,7 @@ async fn inbox_rows(
                 record.start_date,
                 record.end_date,
                 record.hours,
+                record.half_day,
                 times_of(record.start_time, record.end_time),
             ),
             amount: quantity(&record.type_unit, record.amount),

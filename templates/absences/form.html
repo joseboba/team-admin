@@ -13,6 +13,10 @@
         <label for="f-absence_type_id">Tipo</label>
         {% if let Some(message) = errors.on("absence_type_id") %}<small class="err" id="e-absence_type_id">{{ message }}</small>{% endif %}
     </div>
+    <div class="seg duration" role="radiogroup" aria-label="Duración">
+        <label><input type="radio" name="duration" value="full"{% if fields.duration != "half" %} checked{% endif %}>Día completo</label>
+        <label><input type="radio" name="duration" value="half"{% if fields.duration == "half" %} checked{% endif %}>Medio día</label>
+    </div>
     <div class="row dates">
         {{ ui::input("date", "start_date", "Desde", fields.start_date, errors, true, "off") }}
         <div class="days-only">{{ ui::input("date", "end_date", "Hasta", fields.end_date, errors, true, "off") }}</div>

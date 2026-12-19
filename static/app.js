@@ -165,7 +165,8 @@
     const syncDates = (form, changed) => {
         const from = $('[name="start_date"]', form);
         const to = $('[name="end_date"]', form);
-        if (from && to && changed === from && (!to.value || to.value < from.value)) to.value = from.value;
+        const half = $('[name="duration"][value="half"]', form)?.checked;
+        if (from && to && (half || (changed === from && (!to.value || to.value < from.value)))) to.value = from.value;
     };
 
     const prepare = (root) => {

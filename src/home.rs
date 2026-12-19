@@ -192,6 +192,7 @@ struct AbsenceRecord {
     start_date: Date,
     end_date: Date,
     hours: Option<f64>,
+    half_day: bool,
     start_time: Option<Time>,
     end_time: Option<Time>,
     status: String,
@@ -250,7 +251,7 @@ async fn absence_activities(
     let records: Vec<AbsenceRecord> = sqlx::query_as(
         "select a.id, a.user_id, u.name as person, t.name as type_name,
             coalesce(a.color, t.color) as color, a.unit, a.start_date, a.end_date,
-            a.hours::float8 as hours, a.start_time, a.end_time, a.status,
+            a.hours::float8 as hours, a.half_day, a.start_time, a.end_time, a.status,
             case when $3 = 'tl' or a.user_id = $4 then a.note end as note
          from absences a
          join users u on u.id = a.user_id
@@ -272,7 +273,10 @@ async fn absence_activities(
         .map(|record| {
             let short = calendar::short_name(&record.person);
             let mark = match (record.unit.as_str(), record.hours) {
-                ("hour", Some(hours)) => format!("{short} · {} h", absences::round2(hours)),
+                _ if record.half_day => format!("{short} · medio día"),
+                ("hour", Some(hours)) => {
+                    format!("{short} · {} h", absences::round2(hours))
+                }
                 _ => short,
             };
             let times = record.start_time.zip(record.end_time);
@@ -282,6 +286,7 @@ async fn absence_activities(
                 record.start_date,
                 record.end_date,
                 record.hours,
+                record.half_day,
                 times,
             );
             let detail = match &record.note {

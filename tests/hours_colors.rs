@@ -84,6 +84,13 @@ async fn approve_latest(session: &Session, pool: &PgPool) {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
+async fn make_early_hourly(pool: &PgPool) {
+    sqlx::query("update absence_types set unit = 'hour', measure = 'hours' where code = 'early'")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn an_absence_by_hours_is_one_day_with_computed_hours(pool: PgPool) {
     let (session, seeded) = setup(&pool).await;
@@ -172,6 +179,7 @@ async fn hours_are_validated_against_the_day_and_the_type(pool: PgPool) {
             .contains("Este tipo solo se mide en días")
     );
 
+    make_early_hourly(&pool).await;
     let id = type_id(&pool, "early").await.to_string();
     let hours_only = htmx_post(
         session.app.clone(),
@@ -202,6 +210,7 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
         .await
         .unwrap();
     set_quota(&pool, seeded.dev_a, "permission", "2027-01-01", "10").await;
+    make_early_hourly(&pool).await;
     set_quota(&pool, seeded.dev_a, "early", "2027-03-01", "6").await;
 
     request_hours(
@@ -214,8 +223,8 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
     )
     .await;
     let inbox = body_text(get_as(session.app.clone(), "/absences/inbox", &session.tl).await).await;
-    assert!(inbox.contains("<td class=\"num\">0.5 d</td>"));
-    assert!(inbox.contains("<td class=\"num\">9.5 d</td>"));
+    assert!(inbox.contains(">0,5 d</td>"));
+    assert!(inbox.contains(">9,5 d</td>"));
     approve_latest(&session, &pool).await;
 
     request_hours(&session, &pool, "early", "2027-03-11", "14:00", "16:00").await;
@@ -234,9 +243,9 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
         .split("<tr>")
         .find(|row| row.contains("Permiso") && row.contains("Ana Dev"))
         .unwrap();
-    assert!(permission_row.contains("<td class=\"num\">10 d</td>"));
-    assert!(permission_row.contains("<td class=\"num\">0.5 d</td>"));
-    assert!(permission_row.contains("<td class=\"num\">9.5 d</td>"));
+    assert!(permission_row.contains(">10 d</td>"));
+    assert!(permission_row.contains(">0,5 d</td>"));
+    assert!(permission_row.contains(">9,5 d</td>"));
     let early: i64 = sqlx::query_scalar(
         "select absence_usage($1, (select id from absence_types where code = 'early'), 'approved', '2027-03-01', '2027-03-31')::float8",
     )
@@ -254,6 +263,7 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
 #[sqlx::test(migrations = "./migrations")]
 async fn the_database_rejects_a_unit_the_type_does_not_measure(pool: PgPool) {
     let (_, seeded) = setup(&pool).await;
+    make_early_hourly(&pool).await;
     let vacation = type_id(&pool, "vacation").await;
     let result = sqlx::query(
         "insert into absences (user_id, absence_type_id, unit, start_date, end_date, hours)

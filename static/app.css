@@ -511,7 +511,7 @@ dialog[open]::backdrop { background: rgba(5, 9, 18, 0.62); }
 
 .hours-only, .by-hours { display: none; }
 .mform:has(.byh:checked) .hours-only { display: grid; }
-.mform:has(.byh:checked) .days-only { display: none; }
+.mform:has(.byh:checked) .days-only, .mform:has(.byh:checked) .duration, .mform:has(input[name="duration"][value="half"]:checked) .days-only { display: none; }
 .mform[data-measure="days"] .byh-switch { display: none; }
 .mform .hours-note[hidden] { display: none; }
 

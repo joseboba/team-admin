@@ -134,14 +134,14 @@ async fn request_approval_lowers_the_vacation_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td class=\"num\">20 d</td>"));
-    assert!(balances.contains("<td class=\"num\">5 d</td>"));
+    assert!(balances.contains(">20 d</td>"));
+    assert!(balances.contains(">5 d</td>"));
 
     let id = latest_absence(&pool).await;
     let inbox = body_text(get_as(session.app.clone(), "/absences/inbox", &session.tl).await).await;
     assert!(inbox.contains("Viaje familiar"));
     assert!(inbox.contains(
-        "<td class=\"num\">20 d</td>\n    <td class=\"num\">0 d</td>\n    <td class=\"num\">15 d</td>"
+        "data-label=\"Cupo\">20 d</td>\n    <td class=\"num\" data-label=\"Usado\">0 d</td>\n    <td class=\"num\" data-label=\"Saldo tras aprobar\">15 d</td>"
     ));
 
     let approved = post_form(
@@ -163,8 +163,8 @@ async fn request_approval_lowers_the_vacation_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td class=\"num\">15 d</td>"));
-    assert!(balances.contains("<td class=\"num\">0 d</td>"));
+    assert!(balances.contains(">15 d</td>"));
+    assert!(balances.contains(">0 d</td>"));
 
     let again = post_form(
         session.app.clone(),
@@ -209,7 +209,7 @@ async fn rejecting_keeps_the_balance(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td class=\"num\">20 d</td>"));
+    assert!(balances.contains(">20 d</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -374,45 +374,106 @@ async fn manager_cannot_request_absences(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn early_is_requested_in_hours(pool: PgPool) {
+async fn early_is_requested_as_half_or_full_day(pool: PgPool) {
     let (session, seeded) = setup(&pool).await;
+    set_quota(&pool, seeded.dev_a, "early", "2027-01-01", "1").await;
     let early = type_id(&pool, "early").await.to_string();
-    let form = |from: &'static str, to: &'static str| {
-        let early = early.clone();
-        let app = session.app.clone();
-        let cookie = session.dev_a.clone();
-        async move {
-            post_form(
-                app,
-                "/absences",
-                &[
-                    ("absence_type_id", &early),
-                    ("start_date", "2027-01-12"),
-                    ("end_date", ""),
-                    ("start_time", from),
-                    ("end_time", to),
+    let request =
+        |start: &'static str, end: &'static str, extra: Vec<(&'static str, &'static str)>| {
+            let early = early.clone();
+            let app = session.app.clone();
+            let cookie = session.dev_a.clone();
+            async move {
+                let mut form = vec![
+                    ("absence_type_id", early.as_str()),
+                    ("start_date", start),
+                    ("end_date", end),
                     ("note", ""),
-                ],
-                Some(&cookie),
-            )
+                ];
+                form.extend(extra);
+                post_form(app, "/absences", &form, Some(&cookie)).await
+            }
+        };
+    let measure: (String, String) =
+        sqlx::query_as("select unit, measure from absence_types where code = 'early'")
+            .fetch_one(&pool)
             .await
-        }
-    };
+            .unwrap();
+    assert_eq!(measure, ("day".to_string(), "days".to_string()));
+
     assert_eq!(
-        form("08:00", "17:00").await.status(),
+        request(
+            "2027-01-12",
+            "",
+            vec![
+                ("hours_mode", "on"),
+                ("start_time", "09:00"),
+                ("end_time", "11:00")
+            ]
+        )
+        .await
+        .status(),
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(
-        form("11:00", "10:00").await.status(),
+        request("2027-01-12", "2027-01-13", vec![("duration", "half")])
+            .await
+            .status(),
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    assert_eq!(form("09:00", "11:00").await.status(), StatusCode::SEE_OTHER);
-    let hours: f64 = sqlx::query_scalar("select hours::float8 from absences where user_id = $1")
-        .bind(seeded.dev_a)
+    assert_eq!(
+        request("2027-01-12", "", vec![("duration", "half")])
+            .await
+            .status(),
+        StatusCode::SEE_OTHER
+    );
+    assert_eq!(
+        request("2027-01-13", "", vec![("duration", "full")])
+            .await
+            .status(),
+        StatusCode::SEE_OTHER
+    );
+    let rows: Vec<(String, bool, Option<f64>)> = sqlx::query_as(
+        "select unit, half_day, hours::float8 from absences where user_id = $1 order by start_date",
+    )
+    .bind(seeded.dev_a)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("day".to_string(), true, None),
+            ("day".to_string(), false, None)
+        ]
+    );
+
+    let inbox = body_text(get_as(session.app.clone(), "/absences/inbox", &session.tl).await).await;
+    assert!(inbox.contains("medio día"));
+    assert!(inbox.contains(">0,5 d</td>") && inbox.contains(">1 d</td>"));
+
+    let half: i64 = sqlx::query_scalar("select id from absences where half_day")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(hours, 2.0);
+    let approved = post_form(
+        session.app.clone(),
+        &format!("/absences/{half}/approve"),
+        &[],
+        Some(&session.tl),
+    )
+    .await;
+    assert!(approved.status().is_success());
+    let used: f64 = sqlx::query_scalar(
+        "select absence_usage($1, (select id from absence_types where code = 'early'), 'approved', '2027-01-01', '2027-01-31')::float8",
+    )
+    .bind(seeded.dev_a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(used, 0.5);
+    let mine = body_text(get_as(session.app.clone(), "/absences", &session.dev_a).await).await;
+    assert!(mine.contains("medio día"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -485,8 +546,8 @@ async fn vacation_balance_skips_holidays_inside_the_absence(pool: PgPool) {
         .await,
     )
     .await;
-    assert!(balances.contains("<td class=\"num\">4 d</td>"));
-    assert!(balances.contains("<td class=\"num\">16 d</td>"));
+    assert!(balances.contains(">4 d</td>"));
+    assert!(balances.contains(">16 d</td>"));
 }
 
 #[sqlx::test(migrations = "./migrations")]
