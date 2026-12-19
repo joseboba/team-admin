@@ -74,8 +74,31 @@ impl From<sqlx::Error> for AppError {
                 Some("users_email_key") => {
                     return AppError::Validation("Ya existe un usuario con ese correo".to_string());
                 }
-                Some("users_country_code_fkey") => {
+                Some(
+                    "users_country_code_fkey"
+                    | "holidays_country_code_fkey"
+                    | "holiday_reviews_country_code_fkey",
+                ) => {
                     return AppError::Validation("El país no es válido".to_string());
+                }
+                Some("countries_pkey") => {
+                    return AppError::Validation("Ya existe un país con ese código".to_string());
+                }
+                Some("holidays_pkey") => {
+                    return AppError::Validation(
+                        "Ya hay un festivo marcado ese día para ese país".to_string(),
+                    );
+                }
+                Some("absences_no_overlap") => {
+                    return AppError::Validation(
+                        "Se cruza con otra ausencia pendiente o aprobada".to_string(),
+                    );
+                }
+                Some("absence_types_code_key") => {
+                    return AppError::Validation("Ya existe un tipo con ese código".to_string());
+                }
+                Some("absence_quotas_user_id_fkey") => {
+                    return AppError::Validation("La persona no existe".to_string());
                 }
                 _ => {}
             }

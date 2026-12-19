@@ -1,0 +1,24 @@
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Persona</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Cupo</th>
+            <th scope="col">Usado</th>
+            <th scope="col">Pendiente</th>
+            <th scope="col">Saldo</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in balances %}
+        <tr>
+            <td>{{ row.person }}</td>
+            <td>{{ row.type_name }}</td>
+            <td>{{ row.quota }}</td>
+            <td>{{ row.used }}</td>
+            <td>{{ row.pending }}</td>
+            <td>{{ row.left }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

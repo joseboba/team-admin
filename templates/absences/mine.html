@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Mis ausencias · Portal de equipo{% endblock %}
+{% block content %}
+<h1>Mis ausencias</h1>
+<section class="card">
+    <h2>Saldos</h2>
+    {% include "absences/_balances.html" %}
+</section>
+<form method="post" action="/absences" class="card form">
+    <h2>Solicitar</h2>
+    <label for="absence_type_id">Tipo</label>
+    <select id="absence_type_id" name="absence_type_id">
+        {% for option in types %}<option value="{{ option.id }}">{{ option.name }} ({{ option.unit_label }})</option>{% endfor %}
+    </select>
+    <label for="start_date">Desde</label>
+    <input id="start_date" name="start_date" type="date" required>
+    <label for="end_date">Hasta</label>
+    <input id="end_date" name="end_date" type="date">
+    <label for="hours">Horas (solo para tipos por horas, máximo 8)</label>
+    <input id="hours" name="hours" type="text" inputmode="decimal">
+    <label for="note">Nota</label>
+    <input id="note" name="note" type="text" maxlength="500">
+    <button type="submit">Solicitar</button>
+</form>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Tipo</th>
+            <th scope="col">Fechas</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Nota</th>
+            <th scope="col"><span class="visually-hidden">Acciones</span></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <td>{{ row.type_name }}</td>
+            <td>{{ row.period }}</td>
+            <td>{{ row.status_label }}</td>
+            <td>{{ row.note }}</td>
+            <td>
+                {% if row.cancellable %}
+                <form method="post" action="/absences/{{ row.id }}/cancel" class="inline">
+                    <button type="submit" class="danger">Cancelar</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

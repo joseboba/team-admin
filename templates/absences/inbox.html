@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Bandeja de ausencias · Portal de equipo{% endblock %}
+{% block content %}
+<h1>Solicitudes pendientes</h1>
+{% if rows.is_empty() %}
+<p class="hint">No hay solicitudes pendientes.</p>
+{% else %}
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Persona</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Fechas</th>
+            <th scope="col">Solicitado</th>
+            <th scope="col">Cupo, usado y saldo tras aprobar</th>
+            <th scope="col">Nota</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span class="visually-hidden">Acciones</span></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        {% include "absences/_inbox_row.html" %}
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endblock %}

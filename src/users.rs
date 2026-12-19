@@ -120,15 +120,6 @@ fn parse_role(value: &str) -> Result<Role, AppError> {
     Role::parse(value).ok_or_else(|| AppError::Validation("El perfil no es válido".to_string()))
 }
 
-fn country(value: &str) -> Result<String, AppError> {
-    let code = value.trim().to_uppercase();
-    if code.chars().count() == 2 {
-        Ok(code)
-    } else {
-        Err(AppError::Validation("El país no es válido".to_string()))
-    }
-}
-
 fn specialty(value: &str) -> Result<Option<String>, AppError> {
     match forms::opt_text(value) {
         Some(text) if text.chars().count() > 40 => Err(AppError::Validation(
@@ -194,7 +185,7 @@ pub async fn create(
     let email = forms::email(&form.email)?;
     let role = parse_role(&form.role)?;
     let specialty = specialty(&form.specialty)?;
-    let country_code = country(&form.country_code)?;
+    let country_code = forms::country_code(&form.country_code)?;
     let password = auth::temp_password();
     let password_hash = auth::hash_password(password.clone()).await?;
     sqlx::query(
@@ -253,7 +244,7 @@ pub async fn update(
     let name = forms::required_text(&form.name, "El nombre", 120)?;
     let email = forms::email(&form.email)?;
     let specialty = specialty(&form.specialty)?;
-    let country_code = country(&form.country_code)?;
+    let country_code = forms::country_code(&form.country_code)?;
     let result = sqlx::query(
         "update users set name = $2, email = $3, specialty = $4, country_code = $5 where id = $1",
     )

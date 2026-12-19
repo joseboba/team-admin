@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Saldos del equipo · Portal de equipo{% endblock %}
+{% block content %}
+<h1>Saldos del equipo {{ year }}</h1>
+<form method="get" action="/absences/balances" class="inline">
+    <label for="year">Año</label>
+    <input id="year" name="year" type="number" value="{{ year }}" min="2000" max="2100">
+    <button type="submit">Ver</button>
+</form>
+{% include "absences/_balances.html" %}
+{% endblock %}

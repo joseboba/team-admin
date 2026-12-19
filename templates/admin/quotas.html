@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Cupos · Portal de equipo{% endblock %}
+{% block content %}
+<h1>Cupos de ausencias</h1>
+<form method="get" action="/admin/quotas" class="inline">
+    <label for="period">Fecha de referencia</label>
+    <input id="period" name="period" type="date" value="{{ period }}">
+    <button type="submit">Ver</button>
+</form>
+<p class="hint">Los cupos anuales se guardan al 1 de enero y los mensuales al día 1 del mes de la fecha elegida.</p>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Persona</th>
+            {% for head in heads %}<th scope="col">{{ head.name }}, {{ head.period_label }}</th>{% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <th scope="row">{{ row.name }}</th>
+            {% for cell in row.cells %}
+            <td>
+                <form method="post" action="/admin/quotas" class="inline">
+                    <input type="hidden" name="user_id" value="{{ row.user_id }}">
+                    <input type="hidden" name="absence_type_id" value="{{ cell.type_id }}">
+                    <input type="hidden" name="period_start" value="{{ cell.period_start }}">
+                    <input name="amount" type="text" inputmode="decimal" value="{{ cell.amount }}" size="6" required aria-label="Cupo">
+                    <button type="submit">Guardar</button>
+                </form>
+            </td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

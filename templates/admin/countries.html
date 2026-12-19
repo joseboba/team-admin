@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Países · Portal de equipo{% endblock %}
+{% block content %}
+<h1>Países</h1>
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Nombre</th>
+            <th scope="col">Usuarios activos</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in rows %}
+        <tr>
+            <td>{{ row.code }}</td>
+            <td>{{ row.name }}</td>
+            <td>{{ row.users }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<form method="post" action="/admin/countries" class="card form">
+    <h2>Nuevo país</h2>
+    <label for="code">Código de 2 letras</label>
+    <input id="code" name="code" type="text" maxlength="2" required>
+    <label for="name">Nombre</label>
+    <input id="name" name="name" type="text" maxlength="80" required>
+    <button type="submit">Agregar país</button>
+</form>
+{% endblock %}

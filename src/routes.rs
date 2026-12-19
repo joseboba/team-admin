@@ -6,7 +6,7 @@ use tower_sessions::cookie::SameSite;
 use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::state::AppState;
-use crate::{assets, auth, health, home, security, users};
+use crate::{absences, assets, auth, health, holidays, home, security, users};
 
 pub fn build_router(state: AppState) -> Router {
     let sessions = SessionManagerLayer::new(state.session_store.clone())
@@ -37,6 +37,30 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/admin/users/{id}/reset-password",
             post(users::reset_password),
+        )
+        .route("/absences", get(absences::mine).post(absences::request))
+        .route("/absences/calendar", get(absences::calendar_page))
+        .route("/absences/balances", get(absences::team_balances))
+        .route("/absences/inbox", get(absences::inbox))
+        .route("/absences/{id}/cancel", post(absences::cancel))
+        .route("/absences/{id}/approve", post(absences::approve))
+        .route("/absences/{id}/reject", post(absences::reject))
+        .route(
+            "/admin/absence-types",
+            get(absences::types_list).post(absences::type_create),
+        )
+        .route("/admin/absence-types/{id}", post(absences::type_update))
+        .route(
+            "/admin/quotas",
+            get(absences::quotas).post(absences::quota_save),
+        )
+        .route("/holidays", get(holidays::month_page))
+        .route("/admin/holidays", post(holidays::add))
+        .route("/admin/holidays/delete", post(holidays::remove))
+        .route("/admin/holidays/review", post(holidays::review))
+        .route(
+            "/admin/countries",
+            get(holidays::countries_list).post(holidays::country_create),
         )
         .layer(from_fn_with_state(
             state.clone(),

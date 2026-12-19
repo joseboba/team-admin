@@ -66,6 +66,8 @@ pub struct Nav {
     pub name: String,
     pub label: &'static str,
     pub is_tl: bool,
+    pub is_manager: bool,
+    pub can_request: bool,
 }
 
 impl CurrentUser {
@@ -74,6 +76,8 @@ impl CurrentUser {
             name: self.name.clone(),
             label: self.role.label(),
             is_tl: self.role == Role::Tl,
+            is_manager: self.role == Role::Manager,
+            can_request: self.role != Role::Manager,
         })
     }
 }

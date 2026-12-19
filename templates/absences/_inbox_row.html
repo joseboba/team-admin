@@ -1,0 +1,15 @@
+<tr>
+    <td>{{ row.person }}</td>
+    <td>{{ row.type_name }}</td>
+    <td>{{ row.period }}</td>
+    <td>{{ row.amount }}</td>
+    <td>{{ row.quota }} · {{ row.used }} · {{ row.left_after }}</td>
+    <td>{% if let Some(note) = row.note %}{{ note }}{% endif %}</td>
+    <td>{{ row.status_label }}</td>
+    <td>
+        {% if row.pending %}
+        <button type="button" hx-post="/absences/{{ row.id }}/approve" hx-target="closest tr" hx-swap="outerHTML">Aprobar</button>
+        <button type="button" class="danger" hx-post="/absences/{{ row.id }}/reject" hx-target="closest tr" hx-swap="outerHTML">Rechazar</button>
+        {% endif %}
+    </td>
+</tr>

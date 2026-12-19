@@ -1,7 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Inicio · Portal de equipo{% endblock %}
+{% block title %}Inicio · Portal de equipo{% if let Some(month) = unreviewed_month %}
+<p class="notice"><a href="/holidays?month={{ month }}">Marca los festivos de este mes</a></p>
+{% endif %}
+<p>Solicitudes de ausencia pendientes: <a href="/absences/inbox">{{ pending }}</a></p>
+{% include "absences/_week.html" %}
+{% endblock %}
 {% block content %}
 <h1>Inicio del líder técnico</h1>
 <p>Hola, {{ name }}.</p>
 <p>Desde aquí administras usuarios y perfiles. Las demás secciones llegarán en las próximas fases.</p>
+{% if let Some(month) = unreviewed_month %}
+<p class="notice"><a href="/holidays?month={{ month }}">Marca los festivos de este mes</a></p>
+{% endif %}
+<p>Solicitudes de ausencia pendientes: <a href="/absences/inbox">{{ pending }}</a></p>
+{% include "absences/_week.html" %}
 {% endblock %}

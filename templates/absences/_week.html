@@ -1,0 +1,12 @@
+<section class="card">
+    <h2>Ausencias de la semana</h2>
+    {% if week.is_empty() %}
+    <p class="hint">No hay ausencias aprobadas esta semana.</p>
+    {% else %}
+    <ul>
+        {% for line in week %}
+        <li>{{ line.person }}: {{ line.type_name }}, {{ line.period }}{% if let Some(note) = line.note %} ({{ note }}){% endif %}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</section>

@@ -14,7 +14,17 @@
         {% if let Some(nav) = nav %}
         <nav aria-label="Principal">
             <a href="/">Inicio</a>
-            {% if nav.is_tl %}<a href="/admin/users">Usuarios</a>{% endif %}
+            {% if nav.can_request %}<a href="/absences">Mis ausencias</a>{% endif %}
+            <a href="/absences/calendar">Calendario</a>
+            <a href="/holidays">Festivos</a>
+            {% if nav.is_tl || nav.is_manager %}<a href="/absences/balances">Saldos</a>{% endif %}
+            {% if nav.is_tl %}
+            <a href="/absences/inbox">Bandeja</a>
+            <a href="/admin/absence-types">Tipos</a>
+            <a href="/admin/quotas">Cupos</a>
+            <a href="/admin/countries">Países</a>
+            <a href="/admin/users">Usuarios</a>
+            {% endif %}
             <a href="/account/password">Contraseña</a>
         </nav>
         <div class="session">

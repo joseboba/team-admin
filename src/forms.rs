@@ -1,3 +1,6 @@
+use time::Date;
+use time::macros::format_description;
+
 use crate::error::AppError;
 
 pub fn opt_text(value: &str) -> Option<String> {
@@ -30,5 +33,29 @@ pub fn email(value: &str) -> Result<String, AppError> {
         Err(AppError::Validation(
             "El correo no tiene un formato válido".to_string(),
         ))
+    }
+}
+
+pub fn parse_date(value: &str) -> Result<Date, AppError> {
+    Date::parse(value.trim(), format_description!("[year]-[month]-[day]"))
+        .map_err(|_| AppError::Validation("La fecha no es válida, usa AAAA-MM-DD".to_string()))
+}
+
+pub fn parse_amount(value: &str, label: &str, max: f64) -> Result<f64, AppError> {
+    value
+        .trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|amount| amount.is_finite() && *amount >= 0.0 && *amount <= max)
+        .ok_or_else(|| AppError::Validation(format!("{label} debe ser un número entre 0 y {max}")))
+}
+
+pub fn country_code(value: &str) -> Result<String, AppError> {
+    let code = value.trim().to_uppercase();
+    if code.chars().count() == 2 && code.chars().all(|c| c.is_ascii_alphabetic()) {
+        Ok(code)
+    } else {
+        Err(AppError::Validation("El país no es válido".to_string()))
     }
 }

@@ -98,3 +98,12 @@ th { color: var(--muted); font-weight: 600; }
     clip: rect(0 0 0 0);
     white-space: nowrap;
 }
+
+.month-nav { display: flex; gap: 1rem; align-items: center; }
+.grid-wrap { overflow-x: auto; margin-bottom: 1rem; }
+.grid th, .grid td { padding: 0.25rem 0.4rem; text-align: center; font-size: 0.85rem; white-space: nowrap; }
+.grid tbody th { text-align: left; }
+.grid td.weekend { background: #eceff3; }
+.grid td.holiday { background: #fde7b0; font-weight: 600; }
+.grid td.absent { background: #c9e4ca; font-weight: 600; }
+.grid td.pending-cell { background: #dbe7fb; font-weight: 600; }

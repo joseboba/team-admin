@@ -1,9 +1,12 @@
+pub mod absences;
 pub mod assets;
 pub mod auth;
+pub mod calendar;
 pub mod config;
 pub mod error;
 pub mod forms;
 pub mod health;
+pub mod holidays;
 pub mod home;
 pub mod routes;
 pub mod security;
