@@ -711,7 +711,7 @@ async fn dev_page(
             label: "Desvío contra la fecha interna",
             value: days_value(current.avg_internal_deviation_days),
             detail: if current.avg_internal_deviation_days.is_some() {
-                "negativo: entregaste antes de la fecha interna".to_string()
+                "promedio en días; negativo es antes de la fecha".to_string()
             } else {
                 nothing_due
             },
