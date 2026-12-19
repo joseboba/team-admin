@@ -1,9 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Inicio · Portal de equipo{% include "absences/_week.html" %}
-{% endblock %}
+{% block title %}Inicio · Portal de equipo{% endblock %}
 {% block content %}
-<h1>Inicio de desarrollo</h1>
-<p>Hola, {{ name }}.</p>
-<p>Aquí verás tus ausencias, entregables y métricas a medida que se habiliten los módulos.</p>
-{% include "absences/_week.html" %}
+{% include "home/_planner.html" %}
 {% endblock %}
