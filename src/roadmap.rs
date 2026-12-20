@@ -11,7 +11,7 @@ use time::Date;
 use crate::auth::{AnyRole, Auth, CurrentUser, Nav, Role};
 use crate::calendar::{self, Dates};
 use crate::charts::{self, Gantt, GanttSpec};
-use crate::deliverables::{self, DateCell};
+use crate::deliverables::{self, DateCell, ProgressCell, progress_cell};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
@@ -43,6 +43,8 @@ pub struct MilestoneRecord {
     pub approximate: bool,
     pub total: i64,
     pub delivered: i64,
+    pub average_progress: f64,
+    pub earliest_open_internal: Option<Date>,
     pub earliest_open_committed: Option<Date>,
     pub latest_open_committed: Option<Date>,
     pub latest_late_delivery: Option<Date>,
@@ -91,6 +93,7 @@ pub struct LinkedDeliverable {
     status_label: &'static str,
     status_tone: &'static str,
     owner: Option<String>,
+    progress: ProgressCell,
     internal: DateCell,
     committed: DateCell,
 }
@@ -153,6 +156,7 @@ struct LinkedRecord {
     title: String,
     jira_key: Option<String>,
     status: String,
+    progress: i16,
     owner: Option<String>,
     committed_date: Option<Date>,
     internal_date: Option<Date>,
@@ -165,6 +169,8 @@ macro_rules! milestone_select {
             m.previous_dev_end_date, m.qa_end_date, m.progress, m.description, m.approximate,
             count(d.id) filter (where d.status <> 'cancelled') as total,
             count(d.id) filter (where d.status = 'delivered') as delivered,
+            coalesce(avg(d.progress) filter (where d.status <> 'cancelled'), 0)::float8 as average_progress,
+            min(d.internal_date) filter (where d.status not in ('delivered', 'cancelled')) as earliest_open_internal,
             min(d.committed_date) filter (where d.status not in ('delivered', 'cancelled')) as earliest_open_committed,
             max(d.committed_date) filter (where d.status not in ('delivered', 'cancelled')) as latest_open_committed,
             max(d.delivered_on) filter (where d.status = 'delivered' and d.delivered_on > d.committed_date) as latest_late_delivery,
@@ -246,32 +252,44 @@ pub fn assess(record: &MilestoneRecord, dates: Dates, today: Date) -> Assessment
             Some(format!("un entregable venció el {}", dates.day(deadline))),
         );
     }
-    if open && behind_schedule(record, today) {
-        return verdict(
-            "risk",
-            "En riesgo",
-            Some("el avance va por debajo del tiempo transcurrido".to_string()),
-        );
+    if open && let Some(reason) = risk_reason(record, today) {
+        return verdict("risk", "En riesgo", Some(reason));
     }
     verdict("ok", "A tiempo", plan_note)
 }
 
-fn behind_schedule(record: &MilestoneRecord, today: Date) -> bool {
-    let (Some(start), Some(end)) = (record.start_date, record.dev_end_date) else {
-        return false;
-    };
+fn risk_reason(record: &MilestoneRecord, today: Date) -> Option<String> {
+    behind_schedule(record, today).or_else(|| {
+        record
+            .earliest_open_internal
+            .filter(|internal| *internal < today)
+            .map(|_| "la fecha interna de un entregable ya pasó".to_string())
+    })
+}
+
+fn behind_schedule(record: &MilestoneRecord, today: Date) -> Option<String> {
+    let (start, end) = record.start_date.zip(record.dev_end_date)?;
     if record.total == 0 || today <= start || end <= start {
-        return false;
+        return None;
     }
     let elapsed = (today - start).whole_days() as f64 / (end - start).whole_days() as f64;
-    let done = record.delivered as f64 / record.total as f64;
-    done + 0.001 < elapsed
+    let done = record.average_progress / 100.0;
+    (done + 0.001 < elapsed).then(|| {
+        format!(
+            "el avance ({:.0} %) va por debajo del tiempo transcurrido ({:.0} %)",
+            record.average_progress,
+            elapsed * 100.0
+        )
+    })
 }
 
 fn deliverables_text(record: &MilestoneRecord) -> String {
     match (record.total, record.delivered) {
         (0, _) => "Sin entregables".to_string(),
-        (total, delivered) => format!("{delivered} de {total} listos"),
+        (total, delivered) => format!(
+            "{:.0} % · {delivered} de {total} entregados",
+            record.average_progress
+        ),
     }
 }
 
@@ -376,8 +394,8 @@ pub async fn upcoming(pool: &PgPool, today: Date) -> Result<Vec<Upcoming>, AppEr
                 "external" => "Lo entrega un tercero".to_string(),
                 _ if record.total == 0 => "sin empezar".to_string(),
                 _ => format!(
-                    "{} de {} entregables listos",
-                    record.delivered, record.total
+                    "{:.0} % · {} de {} entregables listos",
+                    record.average_progress, record.delivered, record.total
                 ),
             });
             Upcoming {
@@ -447,7 +465,7 @@ pub async fn detail(
     let today = calendar::today(&state.pool).await?;
     let dates = Dates::new(today);
     let linked: Vec<LinkedRecord> = sqlx::query_as(
-        "select d.id, d.title, d.jira_key, d.status, u.name as owner, d.committed_date,
+        "select d.id, d.title, d.jira_key, d.status, d.progress, u.name as owner, d.committed_date,
             d.internal_date, committed_original(d.id) as original_committed
          from deliverables d left join users u on u.id = d.owner_id
          where d.milestone_id = $1
@@ -477,6 +495,7 @@ pub async fn detail(
                 title: item.title,
                 story: item.jira_key,
                 owner: item.owner,
+                progress: progress_cell(item.progress, None),
             })
             .collect(),
     })
@@ -819,6 +838,12 @@ mod tests {
             approximate: true,
             total,
             delivered,
+            average_progress: if total == 0 {
+                0.0
+            } else {
+                delivered as f64 / total as f64 * 100.0
+            },
+            earliest_open_internal: None,
             earliest_open_committed: None,
             latest_open_committed: None,
             latest_late_delivery: None,
@@ -885,10 +910,64 @@ mod tests {
 
     #[test]
     fn progress_behind_the_elapsed_time_is_at_risk() {
-        assert_eq!(label(&record(3, 2)), "En riesgo");
+        let behind = record(3, 2);
+        let status = assessed(&behind);
+        assert_eq!(status.label, "En riesgo");
+        assert_eq!(
+            status.note.as_deref(),
+            Some("el avance (67 %) va por debajo del tiempo transcurrido (70 %)")
+        );
         let mut steady = record(2, 1);
         steady.start_date = Some(date!(2026 - 12 - 01));
         assert_eq!(label(&steady), "A tiempo");
         assert_eq!(label(&record(0, 0)), "A tiempo");
+    }
+
+    #[test]
+    fn average_progress_counts_instead_of_delivered_deliverables() {
+        let mut partial = record(2, 0);
+        partial.average_progress = 50.0;
+        partial.start_date = Some(date!(2026 - 12 - 01));
+        partial.dev_end_date = Some(date!(2027 - 01 - 06));
+        assert_eq!(label(&partial), "A tiempo");
+        partial.average_progress = 40.0;
+        assert_eq!(label(&partial), "En riesgo");
+    }
+
+    #[test]
+    fn progress_equal_to_the_elapsed_time_is_on_time() {
+        let mut even = record(2, 0);
+        even.start_date = Some(date!(2026 - 12 - 09));
+        even.dev_end_date = Some(date!(2026 - 12 - 29));
+        even.average_progress = 50.0;
+        assert_eq!(label(&even), "A tiempo");
+        even.average_progress = 70.0;
+        assert_eq!(label(&even), "A tiempo");
+    }
+
+    #[test]
+    fn an_open_deliverable_past_its_internal_date_is_at_risk() {
+        let mut consumed = record(2, 0);
+        consumed.start_date = Some(date!(2026 - 12 - 01));
+        consumed.dev_end_date = Some(date!(2027 - 06 - 01));
+        consumed.average_progress = 50.0;
+        assert_eq!(label(&consumed), "A tiempo");
+        consumed.earliest_open_internal = Some(date!(2026 - 12 - 18));
+        let status = assessed(&consumed);
+        assert_eq!(status.label, "En riesgo");
+        assert_eq!(
+            status.note.as_deref(),
+            Some("la fecha interna de un entregable ya pasó")
+        );
+        consumed.earliest_open_internal = Some(date!(2026 - 12 - 19));
+        assert_eq!(label(&consumed), "A tiempo");
+    }
+
+    #[test]
+    fn overrunning_the_deadline_takes_precedence_over_risk() {
+        let mut overrun = record(2, 0);
+        overrun.earliest_open_internal = Some(date!(2026 - 12 - 01));
+        overrun.earliest_open_committed = Some(date!(2027 - 01 - 10));
+        assert_eq!(label(&overrun), "Se pasa");
     }
 }

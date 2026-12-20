@@ -656,6 +656,7 @@ async fn deliverables_are_edited_and_cancelled_keeping_their_history(pool: PgPoo
             ("title", "Modulo de pagos v2"),
             ("pap_key", "PAP-9"),
             ("owner_id", &seeded.dev_b.to_string()),
+            ("progress", "0"),
             ("color", "green"),
         ],
         &session.tl,

@@ -854,6 +854,9 @@ svg.chart .col:hover .cross { opacity: 0.6; }
 .pick small { color: var(--text-muted); }
 .perf { display: flex; align-items: center; gap: 10px; min-width: 180px; }
 .perf b { width: 4.5ch; text-align: right; color: var(--text-strong); font-weight: 600; }
+.prog { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.prog b { min-width: 4.5ch; text-align: right; color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+a.prog:hover b { text-decoration: underline; }
 .track { flex: none; }
 .track-bg { fill: var(--line); }
 .track-fill { fill: var(--s-1); }

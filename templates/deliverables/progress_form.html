@@ -1,0 +1,11 @@
+{% import "ui/fields.html" as ui %}
+<form method="post" action="/deliverables/{{ id }}/progress" class="mform" novalidate>
+    <h2 id="modal-title">Cambiar avance</h2>
+    {{ ui::general(errors) }}
+    {{ ui::input("number", "progress", "Avance %", progress, errors, true, "off") }}
+    <p class="hint">Un número entero de 0 a 100. Al marcar el entregable como entregado el avance pasa a 100.</p>
+    <div class="dacts">
+        <a class="btn is-text" href="/deliverables/{{ id }}" data-close hx-boost="false">Cancelar</a>
+        <button type="submit" class="btn">Guardar avance</button>
+    </div>
+</form>

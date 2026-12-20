@@ -16,6 +16,7 @@
     <p class="hint">Clave de la historia en Jira, escrita a mano. Por ejemplo F2026-250 o PAP-1234.</p>
     <div class="row">
         {{ ui::input("text", "estimate_days", "Estimación en días", fields.estimate_days, errors, false, "off") }}
+        {% if editing %}{{ ui::input("number", "progress", "Avance %", fields.progress, errors, false, "off") }}{% endif %}
     </div>
     {% if !editing %}
     {{ ui::select("status", "Estado", statuses, errors) }}

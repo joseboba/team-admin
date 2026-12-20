@@ -122,6 +122,10 @@ pub fn build_router(state: AppState) -> Router {
             get(deliverables::status_form).post(deliverables::update_status),
         )
         .route(
+            "/deliverables/{id}/progress",
+            get(deliverables::progress_form).post(deliverables::update_progress),
+        )
+        .route(
             "/deliverables/{id}/dates",
             get(deliverables::dates_form).post(deliverables::change_dates),
         )

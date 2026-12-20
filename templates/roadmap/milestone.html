@@ -36,6 +36,7 @@
                 <tr>
                     <th scope="col">Entregable</th>
                     <th scope="col">Estado</th>
+                    <th scope="col">Avance</th>
                     <th scope="col">Responsable</th>
                     <th scope="col">Interna</th>
                     <th scope="col">Comprometida</th>
@@ -46,6 +47,7 @@
                 <tr>
                     <td class="primary" data-label="Entregable"><a href="/deliverables/{{ item.id }}">{{ item.title }}</a>{% if let Some(key) = item.story %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
                     <td data-label="Estado"><span class="chip {{ item.status_tone }}">{{ item.status_label }}</span></td>
+                    <td class="nowrap" data-label="Avance">{% let progress = item.progress %}{% include "deliverables/_progress.html" %}</td>
                     <td data-label="Responsable">{% if let Some(owner) = item.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
                     <td class="nowrap" data-label="Interna">{% let cell = item.internal %}{% include "deliverables/_date.html" %}</td>
                     <td class="nowrap" data-label="Comprometida">{% let cell = item.committed %}{% include "deliverables/_date.html" %}</td>

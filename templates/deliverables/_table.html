@@ -11,6 +11,7 @@
             <tr>
                 <th scope="col">Entregable</th>
                 <th scope="col">Estado</th>
+                <th scope="col">Avance</th>
                 <th scope="col">Responsable</th>
                 <th scope="col">Release</th>
                 {% if show_committed %}<th scope="col">Comprometida</th>{% endif %}
@@ -23,6 +24,7 @@
             <tr>
                 <td class="primary" data-label="Entregable"><a href="/deliverables/{{ row.id }}">{{ row.title }}</a>{% if let Some(key) = row.jira_key %} <span class="chip is-neutral">{{ key }}</span>{% endif %}</td>
                 <td data-label="Estado"><span class="chip {{ row.status_tone }}">{{ row.status_label }}</span></td>
+                <td class="nowrap" data-label="Avance">{% let progress = row.progress %}{% include "deliverables/_progress.html" %}</td>
                 <td data-label="Responsable">{% if let Some(owner) = row.owner %}{{ owner }}{% else %}<span class="is-inactive">Sin responsable</span>{% endif %}</td>
                 <td data-label="Release">{% if let Some(release) = row.release %}{{ release }}{% endif %}</td>
                 {% if show_committed %}<td class="nowrap" data-label="Comprometida">{% let cell = row.committed %}{% include "deliverables/_date.html" %}</td>{% endif %}

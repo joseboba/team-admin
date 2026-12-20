@@ -16,12 +16,14 @@
     {% if is_tl %}<a class="btn is-quiet" href="/deliverables/{{ id }}/dates" data-dialog>{% include "icons/schedule.html" %}Cambiar una fecha</a>{% endif %}
     {% if can_propose %}<a class="btn is-quiet" href="/deliverables/{{ id }}/dates" data-dialog>{% include "icons/schedule.html" %}Proponer cambio de fecha</a>{% endif %}
     {% if can_set_status %}<a class="btn is-quiet" href="/deliverables/{{ id }}/status" data-dialog>{% include "icons/check.html" %}Cambiar estado</a>{% endif %}
+    {% if can_set_progress %}<a class="btn is-quiet" href="/deliverables/{{ id }}/progress" data-dialog>{% include "icons/check.html" %}Cambiar avance</a>{% endif %}
     {% if can_cancel %}<a class="btn is-danger" href="/deliverables/{{ id }}/delete" data-dialog>{% include "icons/block.html" %}Cancelar entregable</a>{% endif %}
 </div>
 <div class="stats">
     {% if show_committed %}<div class="stat"><b>{% let cell = committed %}{% include "deliverables/_date.html" %}</b>Fecha comprometida</div>{% endif %}
     <div class="stat"><b>{% let cell = internal %}{% include "deliverables/_date.html" %}</b>Fecha interna</div>
     <div class="stat"><b>{% if let Some(value) = estimate %}{{ value }} d{% else %}<span class="is-inactive">Sin estimar</span>{% endif %}</b>Estimación</div>
+    <div class="stat"><b>{% include "deliverables/_progress.html" %}</b>Avance</div>
     <div class="stat"><b>{% if let Some(day) = delivered %}{{ day }}{% else %}<span class="is-inactive">Pendiente</span>{% endif %}</b>Entrega</div>
 </div>
 <section class="section">

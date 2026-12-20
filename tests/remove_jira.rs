@@ -59,7 +59,11 @@ async fn migration_keeps_existing_deliverables_readable_and_editable(pool: PgPoo
     let saved = post_form(
         app,
         &format!("/deliverables/{id}"),
-        &[("title", "Previo editado"), ("jira_key", "PAP-1234")],
+        &[
+            ("title", "Previo editado"),
+            ("jira_key", "PAP-1234"),
+            ("progress", "0"),
+        ],
         Some(&tl),
     )
     .await;
@@ -110,6 +114,7 @@ async fn tl_edits_every_deliverable_field_including_the_story_key(pool: PgPool) 
             ("owner_id", owner.as_str()),
             ("release_id", release.as_str()),
             ("color", "violet"),
+            ("progress", "0"),
         ]
     };
     let bad = post_form(

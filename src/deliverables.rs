@@ -306,6 +306,20 @@ async fn milestone_choices(pool: &PgPool, selected: Option<i64>) -> Result<Vec<C
         .collect())
 }
 
+pub struct ProgressCell {
+    pub value: i16,
+    pub fill: i16,
+    pub href: Option<String>,
+}
+
+pub fn progress_cell(value: i16, editable_id: Option<i64>) -> ProgressCell {
+    ProgressCell {
+        value,
+        fill: value * 6 / 5,
+        href: editable_id.map(|id| format!("/deliverables/{id}/progress")),
+    }
+}
+
 pub struct ListRow {
     id: i64,
     title: String,
@@ -314,6 +328,7 @@ pub struct ListRow {
     status_tone: &'static str,
     owner: Option<String>,
     release: Option<String>,
+    progress: ProgressCell,
     committed: DateCell,
     internal: DateCell,
     can_edit: bool,
@@ -383,10 +398,12 @@ pub struct DetailPage {
     committed: DateCell,
     internal: DateCell,
     delivered: Option<String>,
+    progress: ProgressCell,
     show_committed: bool,
     is_tl: bool,
     can_propose: bool,
     can_set_status: bool,
+    can_set_progress: bool,
     can_cancel: bool,
     history: Vec<HistoryRow>,
     requests: Vec<RequestLine>,
@@ -426,6 +443,14 @@ pub struct DatesDialog {
 pub struct StatusDialog {
     id: i64,
     statuses: Vec<Choice>,
+    errors: Errors,
+}
+
+#[derive(Template)]
+#[template(path = "deliverables/progress_form.html")]
+pub struct ProgressDialog {
+    id: i64,
+    progress: String,
     errors: Errors,
 }
 
@@ -480,6 +505,8 @@ pub struct DeliverableFields {
     #[serde(default)]
     pub internal_date: String,
     #[serde(default)]
+    pub progress: String,
+    #[serde(default)]
     pub color: String,
     #[serde(default)]
     pub picker: String,
@@ -489,6 +516,12 @@ pub struct DeliverableFields {
 pub struct StatusForm {
     #[serde(default)]
     status: String,
+}
+
+#[derive(Deserialize)]
+pub struct ProgressForm {
+    #[serde(default)]
+    progress: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -519,6 +552,7 @@ struct ListRecord {
     title: String,
     jira_key: Option<String>,
     status: String,
+    progress: i16,
     owner: Option<String>,
     release: Option<String>,
     committed_date: Option<Date>,
@@ -536,6 +570,7 @@ struct EditRecord {
     release_id: Option<i64>,
     milestone_id: Option<i64>,
     color: Option<String>,
+    progress: i16,
 }
 
 #[derive(FromRow)]
@@ -555,6 +590,7 @@ struct DetailRecord {
     original_committed: Option<Date>,
     delivered_on: Option<Date>,
     status: String,
+    progress: i16,
 }
 
 #[derive(FromRow)]
@@ -665,9 +701,10 @@ pub async fn list(
         return Err(AppError::Validation("El estado no es válido".to_string()));
     }
     let is_tl = user.role == Role::Tl;
+    let can_progress = user.role != Role::Manager;
     let dates = Dates::load(&state.pool).await?;
     let records: Vec<ListRecord> = sqlx::query_as(
-        "select d.id, d.title, d.jira_key, d.status, u.name as owner, r.name as release,
+        "select d.id, d.title, d.jira_key, d.status, d.progress, u.name as owner, r.name as release,
             d.committed_date, d.internal_date, committed_original(d.id) as original_committed
          from deliverables d
          left join users u on u.id = d.owner_id
@@ -694,6 +731,10 @@ pub async fn list(
             internal: date_cell(dates, record.internal_date, None),
             can_edit: is_tl,
             can_cancel: is_tl && cancellable(&record.status),
+            progress: progress_cell(
+                record.progress,
+                (can_progress && cancellable(&record.status)).then_some(record.id),
+            ),
             title: record.title,
             jira_key: record.jira_key,
             owner: record.owner,
@@ -767,6 +808,17 @@ fn estimate(value: &str) -> Result<Option<String>, AppError> {
         ));
     }
     Ok(Some(format!("{amount:.1}")))
+}
+
+fn parse_progress(value: &str) -> Result<i16, AppError> {
+    value
+        .trim()
+        .parse::<i16>()
+        .ok()
+        .filter(|progress| (0..=100).contains(progress))
+        .ok_or_else(|| {
+            AppError::Validation("El avance debe ser un número entero entre 0 y 100".to_string())
+        })
 }
 
 fn known_status(value: &str) -> Result<&str, AppError> {
@@ -969,7 +1021,7 @@ pub async fn create(
 async fn edit_fields(state: &AppState, id: i64) -> Result<DeliverableFields, AppError> {
     let record: Option<EditRecord> = sqlx::query_as(
         "select title, jira_key, pap_key, estimate_days::float8 as estimate_days, owner_id,
-            release_id, milestone_id, color
+            release_id, milestone_id, color, progress
          from deliverables where id = $1",
     )
     .bind(id)
@@ -997,6 +1049,7 @@ async fn edit_fields(state: &AppState, id: i64) -> Result<DeliverableFields, App
             .map(|value| value.to_string())
             .unwrap_or_default(),
         color: record.color.unwrap_or_default(),
+        progress: record.progress.to_string(),
         ..DeliverableFields::default()
     })
 }
@@ -1050,6 +1103,7 @@ pub async fn update(
     let release = errors.check("release_id", forms::opt_id(&fields.release_id));
     let milestone = errors.check("milestone_id", forms::opt_id(&fields.milestone_id));
     let color = errors.check("color", forms::opt_color(&fields.color));
+    let progress = errors.check("progress", parse_progress(&fields.progress));
     if let (
         Some(title),
         Some(story),
@@ -1059,13 +1113,14 @@ pub async fn update(
         Some(release),
         Some(milestone),
         Some(color),
+        Some(progress),
     ) = (
-        title, story, pap, estimate, owner, release, milestone, color,
+        title, story, pap, estimate, owner, release, milestone, color, progress,
     ) {
         sqlx::query(
             "update deliverables
              set title = $2, jira_key = $3, pap_key = $4, estimate_days = $5::text::numeric,
-                 owner_id = $6, release_id = $7, color = $8, milestone_id = $9
+                 owner_id = $6, release_id = $7, color = $8, milestone_id = $9, progress = $10
              where id = $1",
         )
         .bind(id)
@@ -1077,6 +1132,7 @@ pub async fn update(
         .bind(release)
         .bind(color)
         .bind(milestone)
+        .bind(progress)
         .execute(&state.pool)
         .await?;
         return Ok(ui::saved(htmx, "Entregable actualizado", &detail_href(id)));
@@ -1155,6 +1211,79 @@ pub async fn update_status(
         htmx,
         user.nav(),
         "Cambiar estado",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        &dialog,
+    )
+}
+
+async fn progress_target(
+    pool: &PgPool,
+    user: &CurrentUser,
+    id: i64,
+) -> Result<(String, i16), AppError> {
+    let row: Option<(Option<i64>, String, i16)> =
+        sqlx::query_as("select owner_id, status, progress from deliverables where id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+    let (owner, status, progress) = row.ok_or(AppError::NotFound)?;
+    if user.role == Role::Dev && owner != Some(user.id) {
+        return Err(AppError::NotFound);
+    }
+    Ok((status, progress))
+}
+
+pub async fn progress_form(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOrDev>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let (status, progress) = progress_target(&state.pool, &user, id).await?;
+    if !cancellable(&status) {
+        return Err(AppError::Conflict(
+            "Este entregable ya no admite cambios de avance".to_string(),
+        ));
+    }
+    let dialog = ProgressDialog {
+        id,
+        progress: progress.to_string(),
+        errors: Errors::default(),
+    };
+    ui::dialog(htmx, user.nav(), "Cambiar avance", StatusCode::OK, &dialog)
+}
+
+pub async fn update_progress(
+    State(state): State<AppState>,
+    Auth(user, _): Auth<TlOrDev>,
+    Htmx(htmx): Htmx,
+    Path(id): Path<i64>,
+    Form(form): Form<ProgressForm>,
+) -> Result<Response, AppError> {
+    let (status, _) = progress_target(&state.pool, &user, id).await?;
+    if !cancellable(&status) {
+        return Err(AppError::Conflict(
+            "Este entregable ya no admite cambios de avance".to_string(),
+        ));
+    }
+    let mut errors = Errors::default();
+    if let Some(progress) = errors.check("progress", parse_progress(&form.progress)) {
+        sqlx::query("update deliverables set progress = $2 where id = $1")
+            .bind(id)
+            .bind(progress)
+            .execute(&state.pool)
+            .await?;
+        return Ok(ui::saved(htmx, "Avance actualizado", &detail_href(id)));
+    }
+    let dialog = ProgressDialog {
+        id,
+        progress: form.progress,
+        errors,
+    };
+    ui::dialog(
+        htmx,
+        user.nav(),
+        "Cambiar avance",
         StatusCode::UNPROCESSABLE_ENTITY,
         &dialog,
     )
@@ -1458,7 +1587,7 @@ pub async fn detail(
         "select d.title, d.jira_key, d.pap_key, d.release_id, r.name as release,
             d.milestone_id, m.title as milestone, d.owner_id, u.name as owner, d.estimate_days::float8 as estimate_days,
             d.committed_date, d.internal_date, committed_original(d.id) as original_committed,
-            d.delivered_on, d.status
+            d.delivered_on, d.status, d.progress
          from deliverables d
          left join users u on u.id = d.owner_id
          left join releases r on r.id = d.release_id
@@ -1492,6 +1621,7 @@ pub async fn detail(
         internal: date_cell(dates, record.internal_date, None),
         show_committed: !is_dev,
         delivered: record.delivered_on.map(|date| dates.day(date)),
+        progress: progress_cell(record.progress, None),
         estimate: record
             .estimate_days
             .map(|value| crate::absences::round2(value).to_string()),
@@ -1504,6 +1634,8 @@ pub async fn detail(
         is_tl,
         can_propose: user.role == Role::Dev && is_owner,
         can_set_status: (is_tl || (user.role == Role::Dev && is_owner)),
+        can_set_progress: (is_tl || (user.role == Role::Dev && is_owner))
+            && cancellable(&record.status),
         can_cancel: is_tl && cancellable(&record.status),
         history: history(&state.pool, dates, id, is_dev).await?,
         requests: requests
