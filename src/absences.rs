@@ -344,6 +344,7 @@ pub async fn balances(
     pool: &PgPool,
     reference: Date,
     user: Option<i64>,
+    whole_year: bool,
 ) -> Result<Vec<BalanceRow>, AppError> {
     let records: Vec<BalanceRecord> = sqlx::query_as(
         "select u.name as person, t.name as type_name, t.unit, q.amount::float8 as quota,
@@ -353,18 +354,26 @@ pub async fn balances(
          cross join absence_types t
          cross join lateral (
             select ps::date as period_start,
-                (ps + case t.quota_period when 'month' then interval '1 month' else interval '1 year' end
+                (ps + case x.period when 'month' then interval '1 month' else interval '1 year' end
                     - interval '1 day')::date as period_end
-            from (select date_trunc(t.quota_period, $2::date) as ps) x
+            from (
+                select period, date_trunc(period, $2::date) as ps
+                from (select case when $3 then 'year' else t.quota_period end as period) y
+            ) x
          ) p
-         left join absence_quotas q
-            on q.user_id = u.id and q.absence_type_id = t.id and q.period_start = p.period_start
+         cross join lateral (
+            select sum(amount) as amount
+            from absence_quotas
+            where user_id = u.id and absence_type_id = t.id
+              and period_start between p.period_start and p.period_end
+         ) q
          where u.active and u.role in ('tl', 'dev') and t.active
            and ($1::bigint is null or u.id = $1)
          order by u.name, t.id",
     )
     .bind(user)
     .bind(reference)
+    .bind(whole_year)
     .fetch_all(pool)
     .await?;
     Ok(balance_rows(records))
@@ -983,7 +992,7 @@ pub async fn mine(
     Ok(MinePage {
         nav: user.nav(),
         rows,
-        balances: balances(&state.pool, today, Some(user.id)).await?,
+        balances: balances(&state.pool, today, Some(user.id), false).await?,
     })
 }
 
@@ -1041,7 +1050,7 @@ pub async fn team_balances(
     Ok(BalancesPage {
         nav: user.nav(),
         year,
-        balances: balances(&state.pool, reference, None).await?,
+        balances: balances(&state.pool, reference, None, true).await?,
     })
 }
 

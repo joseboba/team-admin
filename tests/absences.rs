@@ -768,3 +768,47 @@ async fn tl_manages_types_quotas_and_countries(pool: PgPool) {
     assert!(types.contains("Cita médica"));
     assert!(types.contains("Horas"));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn yearly_balances_count_monthly_earlys_of_every_month(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    set_quota(&pool, seeded.dev_a, "early", "2027-01-01", "2").await;
+    set_quota(&pool, seeded.dev_a, "early", "2027-02-01", "2").await;
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-01-15",
+        "2027-01-15",
+        "approved",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-02-16",
+        "2027-02-16",
+        "pending",
+        "",
+    )
+    .await;
+
+    let page = body_text(
+        get_as(
+            session.app.clone(),
+            "/absences/balances?year=2027",
+            &session.tl,
+        )
+        .await,
+    )
+    .await;
+    let early_row = page
+        .split("<tr>")
+        .find(|row| row.contains("Early") && row.contains("Ana Dev"))
+        .unwrap();
+    assert!(early_row.contains(">4 d</td>"));
+    assert!(early_row.contains(">1 d</td>"));
+    assert!(early_row.contains(">3 d</td>"));
+}
