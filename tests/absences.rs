@@ -376,7 +376,6 @@ async fn manager_cannot_request_absences(pool: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn early_is_requested_as_half_or_full_day(pool: PgPool) {
     let (session, seeded) = setup(&pool).await;
-    set_quota(&pool, seeded.dev_a, "early", "2027-01-01", "1").await;
     let early = type_id(&pool, "early").await.to_string();
     let request =
         |start: &'static str, end: &'static str, extra: Vec<(&'static str, &'static str)>| {
@@ -428,7 +427,7 @@ async fn early_is_requested_as_half_or_full_day(pool: PgPool) {
         StatusCode::SEE_OTHER
     );
     assert_eq!(
-        request("2027-01-13", "", vec![("duration", "full")])
+        request("2027-02-10", "", vec![("duration", "full")])
             .await
             .status(),
         StatusCode::SEE_OTHER
@@ -769,14 +768,28 @@ async fn tl_manages_types_quotas_and_countries(pool: PgPool) {
     assert!(types.contains("Horas"));
 }
 
+fn row_of<'a>(page: &'a str, person: &str) -> &'a str {
+    page.split("<tr>")
+        .find(|row| row.contains(person))
+        .unwrap_or_else(|| panic!("no row for {person}"))
+}
+
+fn section<'a>(page: &'a str, title: &str) -> &'a str {
+    let start = page.find(&format!("<h2>{title}</h2>")).unwrap();
+    let rest = &page[start..];
+    rest.find("</section>").map_or(rest, |end| &rest[..end])
+}
+
 #[sqlx::test(migrations = "./migrations")]
-async fn yearly_balances_count_monthly_earlys_of_every_month(pool: PgPool) {
+async fn team_balances_show_early_by_month_vacation_by_year_and_permissions_without_balance(
+    pool: PgPool,
+) {
     let (session, seeded) = setup(&pool).await;
-    set_quota(&pool, seeded.dev_a, "early", "2027-01-01", "2").await;
-    set_quota(&pool, seeded.dev_a, "early", "2027-02-01", "2").await;
+    set_quota(&pool, seeded.dev_a, "vacation", "2027-01-01", "15").await;
+    let ana = seeded.dev_a;
     insert_absence(
         &pool,
-        seeded.dev_a,
+        ana,
         "early",
         "2027-01-15",
         "2027-01-15",
@@ -786,29 +799,391 @@ async fn yearly_balances_count_monthly_earlys_of_every_month(pool: PgPool) {
     .await;
     insert_absence(
         &pool,
-        seeded.dev_a,
+        ana,
         "early",
-        "2027-02-16",
-        "2027-02-16",
+        "2027-02-12",
+        "2027-02-12",
+        "approved",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        seeded.dev_b,
+        "early",
+        "2027-01-22",
+        "2027-01-22",
+        "pending",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        ana,
+        "vacation",
+        "2027-06-07",
+        "2027-06-08",
+        "approved",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        ana,
+        "permission",
+        "2027-01-11",
+        "2027-01-11",
+        "approved",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        ana,
+        "permission",
+        "2027-02-08",
+        "2027-02-08",
+        "approved",
+        "",
+    )
+    .await;
+    insert_absence(
+        &pool,
+        ana,
+        "permission",
+        "2027-01-20",
+        "2027-01-20",
         "pending",
         "",
     )
     .await;
 
-    let page = body_text(
+    let january = body_text(
         get_as(
             session.app.clone(),
-            "/absences/balances?year=2027",
+            "/absences/balances?year=2027&month=1",
             &session.tl,
         )
         .await,
     )
     .await;
-    let early_row = page
-        .split("<tr>")
-        .find(|row| row.contains("Early") && row.contains("Ana Dev"))
+    assert!(january.contains("Enero 2027 · Early por mes"));
+    let early = section(&january, "Early");
+    let approved = row_of(early, "Ana Dev");
+    assert!(approved.contains(">15 ene</td>"));
+    assert!(approved.contains(">Día completo</td>"));
+    assert!(approved.contains("is-green\">Aprobado"));
+    let pending = row_of(early, "Beto Dev");
+    assert!(pending.contains(">22 ene</td>"));
+    assert!(pending.contains("is-amber\">Pendiente"));
+    let free = row_of(early, "Tina Lead");
+    assert!(free.contains("is-teal\">Disponible"));
+    assert!(free.contains(">–</td>"));
+
+    let vacation = row_of(section(&january, "Vacaciones"), "Ana Dev");
+    assert!(vacation.contains(">15 d</td>"));
+    assert!(vacation.contains(">2 d</td>"));
+    assert!(vacation.contains(">13 d</td>"));
+    let without_quota = row_of(section(&january, "Vacaciones"), "Beto Dev");
+    assert!(without_quota.contains(">Sin cupo</td>"));
+
+    let permissions = section(&january, "Permisos");
+    assert!(permissions.contains("<th scope=\"col\" class=\"num\">Enero</th>"));
+    assert!(permissions.contains("Año 2027"));
+    let ana_permissions = row_of(permissions, "Ana Dev");
+    assert!(ana_permissions.contains("data-label=\"Enero\">1 d</td>"));
+    assert!(ana_permissions.contains("data-label=\"Año 2027\">2 d</td>"));
+    assert!(ana_permissions.contains("data-label=\"Pendiente\">1 d</td>"));
+    assert!(!january.contains("Otros tipos"));
+
+    let february = body_text(
+        get_as(
+            session.app.clone(),
+            "/absences/balances?year=2027&month=2",
+            &session.manager,
+        )
+        .await,
+    )
+    .await;
+    let early = section(&february, "Early");
+    assert!(row_of(early, "Ana Dev").contains(">12 feb</td>"));
+    assert!(row_of(early, "Beto Dev").contains("is-teal\">Disponible"));
+    let ana_permissions = row_of(section(&february, "Permisos"), "Ana Dev");
+    assert!(ana_permissions.contains("data-label=\"Febrero\">1 d</td>"));
+    assert!(ana_permissions.contains("data-label=\"Pendiente\">0 d</td>"));
+    assert!(row_of(section(&february, "Vacaciones"), "Ana Dev").contains(">13 d</td>"));
+
+    let default_month = get_as(session.app.clone(), "/absences/balances", &session.tl).await;
+    assert_eq!(default_month.status(), StatusCode::OK);
+    let invalid = get_as(
+        session.app.clone(),
+        "/absences/balances?year=2027&month=13",
+        &session.tl,
+    )
+    .await;
+    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn custom_types_appear_in_the_team_balances_with_their_own_period(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    sqlx::query(
+        "insert into absence_types (code, name, unit, measure, quota_period)
+         values ('study', 'Estudio', 'day', 'days', 'month')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    set_quota(&pool, seeded.dev_a, "study", "2027-01-01", "2").await;
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "study",
+        "2027-01-12",
+        "2027-01-12",
+        "approved",
+        "",
+    )
+    .await;
+    let page = body_text(
+        get_as(
+            session.app.clone(),
+            "/absences/balances?year=2027&month=1",
+            &session.tl,
+        )
+        .await,
+    )
+    .await;
+    let others = section(&page, "Otros tipos");
+    let row = row_of(others, "Ana Dev");
+    assert!(row.contains("Estudio"));
+    assert!(row.contains(">2 d</td>") && row.contains(">1 d</td>"));
+}
+
+async fn request_early(
+    session: &Session,
+    cookie: &str,
+    early: &str,
+    date: &str,
+    person: Option<&str>,
+) -> axum::http::Response<axum::body::Body> {
+    let mut form = vec![
+        ("absence_type_id", early),
+        ("start_date", date),
+        ("end_date", ""),
+        ("duration", "half"),
+        ("note", ""),
+    ];
+    if let Some(person) = person {
+        form.push(("user_id", person));
+    }
+    post_form(session.app.clone(), "/absences", &form, Some(cookie)).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_second_early_in_the_same_month_is_rejected(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    let early = type_id(&pool, "early").await.to_string();
+
+    let first = request_early(&session, &session.dev_a, &early, "2027-03-02", None).await;
+    assert_eq!(first.status(), StatusCode::SEE_OTHER);
+    let second = request_early(&session, &session.dev_a, &early, "2027-03-20", None).await;
+    assert_eq!(second.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(second)
+            .await
+            .contains("Ya hay un early en ese mes")
+    );
+    let next_month = request_early(&session, &session.dev_a, &early, "2027-04-20", None).await;
+    assert_eq!(next_month.status(), StatusCode::SEE_OTHER);
+
+    let multi_day = post_form(
+        session.app.clone(),
+        "/absences",
+        &[
+            ("absence_type_id", &early),
+            ("start_date", "2027-05-03"),
+            ("end_date", "2027-05-04"),
+            ("note", ""),
+        ],
+        Some(&session.dev_a),
+    )
+    .await;
+    assert_eq!(multi_day.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(multi_day)
+            .await
+            .contains("El early se registra en un solo día")
+    );
+
+    let other = seeded.dev_b.to_string();
+    let for_other = request_early(&session, &session.tl, &early, "2027-03-09", Some(&other)).await;
+    assert_eq!(for_other.status(), StatusCode::SEE_OTHER);
+    let again = request_early(&session, &session.tl, &early, "2027-03-23", Some(&other)).await;
+    assert_eq!(again.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(again)
+            .await
+            .contains("Ya hay un early en ese mes")
+    );
+
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-06-04",
+        "2027-06-04",
+        "cancelled",
+        "",
+    )
+    .await;
+    let after_cancel = request_early(&session, &session.dev_a, &early, "2027-06-18", None).await;
+    assert_eq!(after_cancel.status(), StatusCode::SEE_OTHER);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn editing_an_early_cannot_move_it_into_a_month_that_has_one(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    let early = type_id(&pool, "early").await.to_string();
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-03-02",
+        "2027-03-02",
+        "pending",
+        "",
+    )
+    .await;
+    let april = insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-04-06",
+        "2027-04-06",
+        "pending",
+        "",
+    )
+    .await;
+    let path = format!("/absences/{april}");
+    let edit = |date: &'static str, note: &'static str| {
+        let early = early.clone();
+        let path = path.clone();
+        let app = session.app.clone();
+        let cookie = session.dev_a.clone();
+        async move {
+            post_form(
+                app,
+                &path,
+                &[
+                    ("absence_type_id", early.as_str()),
+                    ("start_date", date),
+                    ("end_date", ""),
+                    ("duration", "half"),
+                    ("note", note),
+                ],
+                Some(&cookie),
+            )
+            .await
+        }
+    };
+    let moved = edit("2027-03-25", "").await;
+    assert_eq!(moved.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        body_text(moved)
+            .await
+            .contains("Ya hay un early en ese mes")
+    );
+    assert_eq!(
+        edit("2027-04-07", "nota").await.status(),
+        StatusCode::SEE_OTHER
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_database_refuses_a_second_early_in_a_month(pool: PgPool) {
+    let (_, seeded) = setup(&pool).await;
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-03-02",
+        "2027-03-02",
+        "pending",
+        "",
+    )
+    .await;
+    let second = sqlx::query(
+        "insert into absences (user_id, absence_type_id, unit, start_date, end_date)
+         select $1, id, unit, '2027-03-30', '2027-03-30' from absence_types where code = 'early'",
+    )
+    .bind(seeded.dev_a)
+    .execute(&pool)
+    .await;
+    let error = second.unwrap_err();
+    let constraint = error
+        .as_database_error()
+        .and_then(|database| database.constraint().map(str::to_string));
+    assert_eq!(constraint.as_deref(), Some("absences_one_early_per_month"));
+    insert_absence(
+        &pool,
+        seeded.dev_a,
+        "early",
+        "2027-04-02",
+        "2027-04-02",
+        "pending",
+        "",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn quotas_do_not_offer_or_accept_early_and_permission(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    let form = body_text(get_as(session.app.clone(), "/admin/quotas/new", &session.tl).await).await;
+    assert!(form.contains("Vacaciones"));
+    assert!(!form.contains("Early"));
+    assert!(!form.contains("Permiso"));
+    let user = seeded.dev_a.to_string();
+    for code in ["early", "permission"] {
+        let id = type_id(&pool, code).await.to_string();
+        let response = post_form(
+            session.app.clone(),
+            "/admin/quotas",
+            &[
+                ("user_id", &user),
+                ("absence_type_id", &id),
+                ("period_start", "2027-01-01"),
+                ("amount", "3"),
+            ],
+            Some(&session.tl),
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{code}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn my_balances_show_one_early_per_month_and_no_permission_row(pool: PgPool) {
+    let (session, seeded) = setup(&pool).await;
+    let today: time::Date = sqlx::query_scalar("select current_date")
+        .fetch_one(&pool)
+        .await
         .unwrap();
-    assert!(early_row.contains(">4 d</td>"));
-    assert!(early_row.contains(">1 d</td>"));
-    assert!(early_row.contains(">3 d</td>"));
+    let day = format!("{}-{:02}-10", today.year(), u8::from(today.month()));
+    insert_absence(&pool, seeded.dev_a, "early", &day, &day, "approved", "").await;
+    let page = body_text(get_as(session.app.clone(), "/absences", &session.dev_a).await).await;
+    let balances = section_before(&page, "Solicitudes");
+    let early = row_of(balances, "Early");
+    assert!(early.contains(">1 d</td>"));
+    assert!(!balances.contains("Permiso"));
+}
+
+fn section_before<'a>(page: &'a str, title: &str) -> &'a str {
+    let end = page.find(&format!("<h2>{title}</h2>")).unwrap();
+    &page[..end]
 }

@@ -386,6 +386,10 @@ small { color: var(--text-muted); }
 .filter-bar .tf { min-width: 12rem; flex: 1 1 12rem; max-width: 18rem; }
 .filter-bar { --field-bg: var(--bg); }
 
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 0.75rem; }
+.sec-head h2 { margin-bottom: 0; }
+.sec-head p { color: var(--text-muted); font-size: 0.875rem; }
+
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.625rem; margin-bottom: 1.5rem; }
 .stat { display: block; background: var(--surface); border-radius: 16px; padding: 0.875rem 1rem; color: var(--text-muted); font-size: 0.8125rem; }
 .stat b { display: block; font-size: 1.375rem; line-height: 1.25; font-weight: 700; color: var(--text-strong); }

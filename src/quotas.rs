@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sqlx::{FromRow, PgPool};
 use time::Date;
 
-use crate::absences::{round2, unit_label};
+use crate::absences::{NO_QUOTA_TYPES, round2, unit_label};
 use crate::auth::{Auth, Nav, TlOnly};
 use crate::calendar::{self, Dates};
 use crate::error::AppError;
@@ -120,8 +120,10 @@ async fn people_choices(pool: &PgPool) -> Result<Vec<Choice>, AppError> {
 
 async fn type_choices(pool: &PgPool) -> Result<Vec<Choice>, AppError> {
     let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
-        "select id, name, unit, quota_period from absence_types where active order by id",
+        "select id, name, unit, quota_period from absence_types
+         where active and code <> all($1::text[]) order by id",
     )
+    .bind(NO_QUOTA_TYPES.as_slice())
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -170,8 +172,9 @@ pub async fn list(
     let dates = Dates::load(&state.pool).await?;
     let records: Vec<QuotaRecord> = sqlx::query_as(concat!(
         quota_select!(),
-        " where u.active order by q.period_start desc, u.name, t.id"
+        " where u.active and t.code <> all($1::text[]) order by q.period_start desc, u.name, t.id"
     ))
+    .bind(NO_QUOTA_TYPES.as_slice())
     .fetch_all(&state.pool)
     .await?;
     Ok(QuotasPage {
@@ -235,11 +238,13 @@ async fn persist(
     amount: &str,
     errors: &mut Errors,
 ) -> Result<bool, AppError> {
-    let quota_period: Option<String> =
-        sqlx::query_scalar("select quota_period from absence_types where id = $1")
-            .bind(type_id)
-            .fetch_optional(&state.pool)
-            .await?;
+    let quota_period: Option<String> = sqlx::query_scalar(
+        "select quota_period from absence_types where id = $1 and code <> all($2::text[])",
+    )
+    .bind(type_id)
+    .bind(NO_QUOTA_TYPES.as_slice())
+    .fetch_optional(&state.pool)
+    .await?;
     let Some(quota_period) = quota_period else {
         errors.add("absence_type_id", "El tipo no es válido".to_string());
         return Ok(false);

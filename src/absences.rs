@@ -9,7 +9,7 @@ use sqlx::{FromRow, PgPool};
 use time::{Date, Time};
 
 use crate::auth::{Auth, CurrentUser, Nav, Role, TlOnly, TlOrDev, TlOrManager};
-use crate::calendar::{self, Dates};
+use crate::calendar::{self, Dates, Month};
 use crate::error::AppError;
 use crate::forms;
 use crate::state::AppState;
@@ -17,6 +17,8 @@ use crate::ui::{self, Choice, Errors, Htmx, Picker, choice};
 
 const MAX_HOURS_MINUTES: i64 = 8 * 60;
 const MINE: &str = "/absences";
+pub const NO_QUOTA_TYPES: [&str; 2] = ["early", "permission"];
+const NO_BALANCE_TYPES: [&str; 1] = ["permission"];
 
 pub struct WeekLine {
     pub when: String,
@@ -33,6 +35,21 @@ pub struct BalanceRow {
     pub used: String,
     pub pending: String,
     pub left: String,
+}
+
+pub struct EarlyRow {
+    pub person: String,
+    pub date: String,
+    pub duration: &'static str,
+    pub label: &'static str,
+    pub tone: &'static str,
+}
+
+pub struct PermissionRow {
+    pub person: String,
+    pub month: String,
+    pub year: String,
+    pub pending: String,
 }
 
 pub struct TypeOption {
@@ -83,7 +100,13 @@ pub struct MinePage {
 pub struct BalancesPage {
     nav: Option<Nav>,
     year: i32,
-    balances: Vec<BalanceRow>,
+    months: Vec<Choice>,
+    month_name: String,
+    month_lower: String,
+    early: Vec<EarlyRow>,
+    vacations: Vec<BalanceRow>,
+    others: Vec<BalanceRow>,
+    permissions: Vec<PermissionRow>,
 }
 
 #[derive(Template, WebTemplate)]
@@ -146,18 +169,28 @@ pub struct NewQuery {
 }
 
 #[derive(Deserialize)]
-pub struct YearQuery {
+pub struct PeriodQuery {
     year: Option<i32>,
+    month: Option<u8>,
 }
 
 #[derive(FromRow)]
 struct BalanceRecord {
+    code: String,
     person: String,
     type_name: String,
     unit: String,
     quota: Option<f64>,
     used: f64,
     pending: f64,
+}
+
+#[derive(FromRow)]
+struct EarlyRecord {
+    name: String,
+    start_date: Option<Date>,
+    half_day: Option<bool>,
+    status: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -329,7 +362,7 @@ fn balance_rows(records: Vec<BalanceRecord>) -> Vec<BalanceRow> {
             quota: record.quota.map_or("Sin cupo".to_string(), |quota| {
                 quantity(&record.unit, quota)
             }),
-            left: record.quota.map_or("-".to_string(), |quota| {
+            left: record.quota.map_or("–".to_string(), |quota| {
                 quantity(&record.unit, quota - record.used)
             }),
             used: quantity(&record.unit, record.used),
@@ -340,26 +373,24 @@ fn balance_rows(records: Vec<BalanceRecord>) -> Vec<BalanceRow> {
         .collect()
 }
 
-pub async fn balances(
+async fn balance_records(
     pool: &PgPool,
     reference: Date,
     user: Option<i64>,
-    whole_year: bool,
-) -> Result<Vec<BalanceRow>, AppError> {
-    let records: Vec<BalanceRecord> = sqlx::query_as(
-        "select u.name as person, t.name as type_name, t.unit, q.amount::float8 as quota,
+    excluded: &[&str],
+) -> Result<Vec<BalanceRecord>, AppError> {
+    Ok(sqlx::query_as(
+        "select u.name as person, t.code, t.name as type_name, t.unit,
+            (case when t.code = 'early' then 1 else q.amount end)::float8 as quota,
             absence_usage(u.id, t.id, 'approved', p.period_start, p.period_end)::float8 as used,
             absence_usage(u.id, t.id, 'pending', p.period_start, p.period_end)::float8 as pending
          from users u
          cross join absence_types t
          cross join lateral (
             select ps::date as period_start,
-                (ps + case x.period when 'month' then interval '1 month' else interval '1 year' end
+                (ps + case t.quota_period when 'month' then interval '1 month' else interval '1 year' end
                     - interval '1 day')::date as period_end
-            from (
-                select period, date_trunc(period, $2::date) as ps
-                from (select case when $3 then 'year' else t.quota_period end as period) y
-            ) x
+            from (select date_trunc(t.quota_period, $2::date) as ps) x
          ) p
          cross join lateral (
             select sum(amount) as amount
@@ -368,15 +399,103 @@ pub async fn balances(
               and period_start between p.period_start and p.period_end
          ) q
          where u.active and u.role in ('tl', 'dev') and t.active
+           and t.code <> all($3::text[])
            and ($1::bigint is null or u.id = $1)
          order by u.name, t.id",
     )
     .bind(user)
     .bind(reference)
-    .bind(whole_year)
+    .bind(excluded)
+    .fetch_all(pool)
+    .await?)
+}
+
+pub async fn balances(
+    pool: &PgPool,
+    reference: Date,
+    user: Option<i64>,
+) -> Result<Vec<BalanceRow>, AppError> {
+    Ok(balance_rows(
+        balance_records(pool, reference, user, &NO_BALANCE_TYPES).await?,
+    ))
+}
+
+async fn early_rows(pool: &PgPool, month: &Month) -> Result<Vec<EarlyRow>, AppError> {
+    let records: Vec<EarlyRecord> = sqlx::query_as(
+        "select u.name, e.start_date, e.half_day, e.status
+         from users u
+         left join lateral (
+            select a.start_date, a.half_day, a.status
+            from absences a
+            join absence_types t on t.id = a.absence_type_id
+            where a.user_id = u.id and t.code = 'early'
+              and a.status in ('pending', 'approved')
+              and a.start_date between $1 and $2
+            order by a.status = 'approved' desc, a.start_date
+            limit 1
+         ) e on true
+         where u.active and u.role in ('tl', 'dev')
+         order by u.name",
+    )
+    .bind(month.first)
+    .bind(month.last)
     .fetch_all(pool)
     .await?;
-    Ok(balance_rows(records))
+    let dates = Dates::new(month.first);
+    Ok(records
+        .into_iter()
+        .map(|record| {
+            let (person, date, half_day) = (record.name, record.start_date, record.half_day);
+            let (label, tone) = match record.status.as_deref() {
+                Some("approved") => ("Aprobado", "is-green"),
+                Some(_) => ("Pendiente", "is-amber"),
+                None => ("Disponible", "is-teal"),
+            };
+            EarlyRow {
+                person,
+                date: date.map_or("–".to_string(), |date| dates.day(date)),
+                duration: match (date, half_day) {
+                    (None, _) => "–",
+                    (_, Some(true)) => "Medio día",
+                    _ => "Día completo",
+                },
+                label,
+                tone,
+            }
+        })
+        .collect())
+}
+
+async fn permission_rows(pool: &PgPool, month: &Month) -> Result<Vec<PermissionRow>, AppError> {
+    let year_first = month.first.replace_ordinal(1).unwrap_or(month.first);
+    let year_last = year_first
+        .replace_ordinal(time::util::days_in_year(year_first.year()))
+        .unwrap_or(month.last);
+    let records: Vec<(String, f64, f64, f64)> = sqlx::query_as(
+        "select u.name,
+            absence_usage(u.id, t.id, 'approved', $1, $2)::float8,
+            absence_usage(u.id, t.id, 'approved', $3, $4)::float8,
+            absence_usage(u.id, t.id, 'pending', $1, $2)::float8
+         from users u
+         cross join absence_types t
+         where u.active and u.role in ('tl', 'dev') and t.code = 'permission'
+         order by u.name",
+    )
+    .bind(month.first)
+    .bind(month.last)
+    .bind(year_first)
+    .bind(year_last)
+    .fetch_all(pool)
+    .await?;
+    Ok(records
+        .into_iter()
+        .map(|(person, month_used, year_used, pending)| PermissionRow {
+            person,
+            month: quantity("day", month_used),
+            year: quantity("day", year_used),
+            pending: quantity("day", pending),
+        })
+        .collect())
 }
 
 async fn type_options(
@@ -558,6 +677,7 @@ async fn validate(
     viewer: &CurrentUser,
     fields: &AbsenceFields,
     keep_type: Option<i64>,
+    editing: Option<i64>,
     errors: &mut Errors,
 ) -> Result<Option<Valid>, AppError> {
     let user_id = if viewer.role == Role::Tl {
@@ -586,10 +706,10 @@ async fn validate(
     let type_id = errors
         .check("absence_type_id", forms::opt_id(&fields.absence_type_id))
         .flatten();
-    let measure: Option<String> = match type_id {
+    let found: Option<(String, String)> = match type_id {
         Some(id) => {
-            sqlx::query_scalar(
-                "select measure from absence_types where id = $1 and (active or id = $2)",
+            sqlx::query_as(
+                "select measure, code from absence_types where id = $1 and (active or id = $2)",
             )
             .bind(id)
             .bind(keep_type)
@@ -598,6 +718,8 @@ async fn validate(
         }
         None => None,
     };
+    let is_early = found.as_ref().is_some_and(|(_, code)| code == "early");
+    let measure = found.map(|(measure, _)| measure);
     if measure.is_none() && !errors.has("absence_type_id") {
         errors.add("absence_type_id", "El tipo no es válido".to_string());
     }
@@ -656,7 +778,19 @@ async fn validate(
                 "end_date",
                 "El medio día se registra en un solo día".to_string(),
             );
+        } else if is_early && end != start {
+            errors.add(
+                "end_date",
+                "El early se registra en un solo día".to_string(),
+            );
         }
+    }
+    if is_early
+        && let (Some(user_id), Some(start)) = (user_id, start)
+        && !errors.has("start_date")
+        && early_taken(pool, user_id, start, editing).await?
+    {
+        errors.add("start_date", "Ya hay un early en ese mes".to_string());
     }
 
     let note = forms::opt_text(&fields.note);
@@ -687,6 +821,29 @@ async fn validate(
     }))
 }
 
+async fn early_taken(
+    pool: &PgPool,
+    user_id: i64,
+    date: Date,
+    editing: Option<i64>,
+) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar(
+        "select exists (
+            select 1 from absences a
+            join absence_types t on t.id = a.absence_type_id
+            where t.code = 'early' and a.user_id = $1
+              and a.status in ('pending', 'approved')
+              and date_trunc('month', a.start_date) = date_trunc('month', $2::date)
+              and a.id is distinct from $3
+        )",
+    )
+    .bind(user_id)
+    .bind(date)
+    .bind(editing)
+    .fetch_one(pool)
+    .await?)
+}
+
 fn after_save(fields: &AbsenceFields) -> String {
     match forms::parse_date(&fields.start_date) {
         Ok(date) if fields.picker == "1" => format!("/?month={}", calendar::month_key(date)),
@@ -701,7 +858,7 @@ pub async fn create(
     Form(fields): Form<AbsenceFields>,
 ) -> Result<Response, AppError> {
     let mut errors = Errors::default();
-    if let Some(valid) = validate(&state.pool, &user, &fields, None, &mut errors).await? {
+    if let Some(valid) = validate(&state.pool, &user, &fields, None, None, &mut errors).await? {
         let inserted = sqlx::query(
             "insert into absences
                 (user_id, absence_type_id, unit, start_date, end_date, hours, half_day, start_time, end_time, note, color)
@@ -822,6 +979,7 @@ pub async fn update(
         &user,
         &fields,
         Some(record.absence_type_id),
+        Some(id),
         &mut errors,
     )
     .await?
@@ -992,7 +1150,7 @@ pub async fn mine(
     Ok(MinePage {
         nav: user.nav(),
         rows,
-        balances: balances(&state.pool, today, Some(user.id), false).await?,
+        balances: balances(&state.pool, today, Some(user.id)).await?,
     })
 }
 
@@ -1037,20 +1195,54 @@ pub async fn week_absences(pool: &PgPool, viewer: &CurrentUser) -> Result<Vec<We
 pub async fn team_balances(
     State(state): State<AppState>,
     Auth(user, _): Auth<TlOrManager>,
-    Query(query): Query<YearQuery>,
+    Query(query): Query<PeriodQuery>,
 ) -> Result<BalancesPage, AppError> {
     let today = calendar::today(&state.pool).await?;
     let year = query.year.unwrap_or_else(|| today.year());
-    let reference = if year == today.year() {
-        today
-    } else {
-        Date::from_calendar_date(year, time::Month::December, 31)
-            .map_err(|_| AppError::Validation("El año no es válido".to_string()))?
-    };
+    let number = query.month.unwrap_or_else(|| u8::from(today.month()));
+    let calendar_month = time::Month::try_from(number)
+        .map_err(|_| AppError::Validation("El mes no es válido".to_string()))?;
+    let first = Date::from_calendar_date(year, calendar_month, 1)
+        .map_err(|_| AppError::Validation("El año no es válido".to_string()))?;
+    let month = Month::of(first)?;
+    let months = (1..=12u8)
+        .filter_map(|number| time::Month::try_from(number).ok())
+        .filter_map(|each| Date::from_calendar_date(year, each, 1).ok())
+        .map(|date| {
+            let name = calendar::month_name(date);
+            let label: String = name
+                .chars()
+                .take(1)
+                .flat_map(char::to_uppercase)
+                .chain(name.chars().skip(1))
+                .collect();
+            choice(
+                u8::from(date.month()),
+                label,
+                date.month() == calendar_month,
+            )
+        })
+        .collect::<Vec<_>>();
+    let month_name = months
+        .iter()
+        .find(|option| option.selected)
+        .map(|option| option.label.clone())
+        .unwrap_or_default();
+    let (vacation, others): (Vec<_>, Vec<_>) =
+        balance_records(&state.pool, month.first, None, &NO_QUOTA_TYPES)
+            .await?
+            .into_iter()
+            .partition(|record| record.code == "vacation");
     Ok(BalancesPage {
         nav: user.nav(),
         year,
-        balances: balances(&state.pool, reference, None, true).await?,
+        month_lower: month_name.to_lowercase(),
+        month_name,
+        months,
+        early: early_rows(&state.pool, &month).await?,
+        vacations: balance_rows(vacation),
+        others: balance_rows(others),
+        permissions: permission_rows(&state.pool, &month).await?,
     })
 }
 
@@ -1068,7 +1260,7 @@ async fn inbox_rows(
                 when t.unit = 'day' then a.hours::float8 / 8
                 else a.hours::float8 end) as amount,
             case when $1 = 'tl' or a.user_id = $2 then a.note end as note,
-            q.amount::float8 as quota,
+            (case when t.code = 'early' then 1 else q.amount end)::float8 as quota,
             absence_usage(a.user_id, t.id, 'approved', p.period_start, p.period_end)::float8 as used
          from absences a
          join users u on u.id = a.user_id

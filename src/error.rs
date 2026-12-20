@@ -90,6 +90,9 @@ impl From<sqlx::Error> for AppError {
                         "Se cruza con otra ausencia pendiente o aprobada".to_string(),
                     );
                 }
+                Some("absences_one_early_per_month") => {
+                    return AppError::Validation("Ya hay un early en ese mes".to_string());
+                }
                 Some("absence_types_code_key") => {
                     return AppError::Validation("Ya existe un tipo con ese nombre".to_string());
                 }

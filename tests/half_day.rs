@@ -137,7 +137,7 @@ async fn migration_turns_hourly_earlys_into_half_and_full_days(pool: PgPool) {
     )
     .await;
 
-    migrator.run(&pool).await.unwrap();
+    migrator.run_to(7, &pool).await.unwrap();
 
     let early: (String, String) =
         sqlx::query_as("select unit, measure from absence_types where code = 'early'")
@@ -184,4 +184,11 @@ async fn migration_turns_hourly_earlys_into_half_and_full_days(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(used, 1.5);
+
+    migrator.run(&pool).await.unwrap();
+    let quotas: i64 = sqlx::query_scalar("select count(*) from absence_quotas")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(quotas, 0);
 }

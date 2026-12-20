@@ -126,7 +126,7 @@ async fn plan_against_real_comes_from_the_linked_deliverables(pool: PgPool) {
 async fn the_page_groups_by_product_and_draws_one_timeline_each(pool: PgPool) {
     let session = setup(&pool).await;
     let id = milestone(&pool, "F2026-299").await;
-    link(&pool, "Tarde", id, "todo", "2027-02-03").await;
+    link(&pool, "Tarde", id, "todo", "2027-01-20").await;
     let page = body_text(get_as(session.app.clone(), "/roadmap", &session.tl).await).await;
     for product in [
         "Producto Claro",

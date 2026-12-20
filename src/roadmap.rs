@@ -43,7 +43,9 @@ pub struct MilestoneRecord {
     pub approximate: bool,
     pub total: i64,
     pub delivered: i64,
+    pub earliest_open_committed: Option<Date>,
     pub latest_open_committed: Option<Date>,
+    pub latest_late_delivery: Option<Date>,
     pub actual_dev_end: Option<Date>,
 }
 
@@ -163,7 +165,9 @@ macro_rules! milestone_select {
             m.previous_dev_end_date, m.qa_end_date, m.progress, m.description, m.approximate,
             count(d.id) filter (where d.status <> 'cancelled') as total,
             count(d.id) filter (where d.status = 'delivered') as delivered,
+            min(d.committed_date) filter (where d.status not in ('delivered', 'cancelled')) as earliest_open_committed,
             max(d.committed_date) filter (where d.status not in ('delivered', 'cancelled')) as latest_open_committed,
+            max(d.delivered_on) filter (where d.status = 'delivered' and d.delivered_on > d.committed_date) as latest_late_delivery,
             case when count(d.id) filter (where d.status not in ('delivered', 'cancelled')) = 0
                  then max(d.delivered_on) end as actual_dev_end
          from milestones m left join deliverables d on d.milestone_id = m.id"
@@ -206,31 +210,40 @@ pub fn assess(record: &MilestoneRecord, dates: Dates, today: Date) -> Assessment
         return verdict("done", "Completado", None);
     }
     let open = open_count(record) > 0;
-    if let (Some(committed), Some(end)) = (record.latest_open_committed, record.dev_end_date)
-        && committed > end
+    let plan_end = record.qa_end_date.or(record.dev_end_date);
+    let plan_note = plan_end
+        .zip(record.earliest_open_committed)
+        .map(|(end, deadline)| {
+            let phase = if record.qa_end_date.is_some() {
+                "QA termina"
+            } else {
+                "el desarrollo termina"
+            };
+            format!(
+                "{phase} {} · límite {}",
+                dates.day(end),
+                dates.day(deadline)
+            )
+        });
+    if let (Some(end), Some(deadline)) = (plan_end, record.earliest_open_committed)
+        && end > deadline
     {
+        return verdict("late", "Se pasa", plan_note);
+    }
+    if let Some(delivered) = record.latest_late_delivery {
         return verdict(
             "late",
             "Se pasa",
-            Some(format!("un entregable vence {}", dates.day(committed))),
+            Some(format!("se entregó tarde el {}", dates.day(delivered))),
         );
     }
-    if let (Some(actual), Some(end)) = (record.actual_dev_end, record.dev_end_date)
-        && actual > end
+    if let Some(deadline) = record.earliest_open_committed
+        && deadline < today
     {
         return verdict(
             "late",
             "Se pasa",
-            Some(format!("se terminó el {}", dates.day(actual))),
-        );
-    }
-    if let (true, Some(end)) = (open, record.dev_end_date)
-        && end < today
-    {
-        return verdict(
-            "late",
-            "Se pasa",
-            Some("el fin de desarrollo ya pasó".to_string()),
+            Some(format!("un entregable venció el {}", dates.day(deadline))),
         );
     }
     if open && behind_schedule(record, today) {
@@ -240,7 +253,7 @@ pub fn assess(record: &MilestoneRecord, dates: Dates, today: Date) -> Assessment
             Some("el avance va por debajo del tiempo transcurrido".to_string()),
         );
     }
-    verdict("ok", "A tiempo", None)
+    verdict("ok", "A tiempo", plan_note)
 }
 
 fn behind_schedule(record: &MilestoneRecord, today: Date) -> bool {
@@ -806,7 +819,9 @@ mod tests {
             approximate: true,
             total,
             delivered,
+            earliest_open_committed: None,
             latest_open_committed: None,
+            latest_late_delivery: None,
             actual_dev_end: None,
         }
     }
@@ -826,20 +841,45 @@ mod tests {
         assert_eq!(label(&done), "Completado");
     }
 
-    #[test]
-    fn an_open_deliverable_after_the_development_end_overruns() {
-        let mut overrun = record(4, 0);
-        overrun.latest_open_committed = Some(date!(2027 - 01 - 20));
-        assert_eq!(label(&overrun), "Se pasa");
+    fn assessed(record: &MilestoneRecord) -> Assessment {
+        let today = date!(2026 - 12 - 19);
+        assess(record, Dates::new(today), today)
     }
 
     #[test]
-    fn delivering_late_overruns_and_an_expired_open_milestone_too() {
+    fn a_plan_that_ends_before_the_deadline_is_on_time() {
+        let mut ahead = record(2, 1);
+        ahead.start_date = Some(date!(2026 - 12 - 01));
+        ahead.dev_end_date = Some(date!(2027 - 01 - 11));
+        ahead.qa_end_date = Some(date!(2027 - 01 - 20));
+        ahead.earliest_open_committed = Some(date!(2027 - 01 - 27));
+        let status = assessed(&ahead);
+        assert_eq!(status.label, "A tiempo");
+        assert_eq!(
+            status.note.as_deref(),
+            Some("QA termina 20 ene 2027 · límite 27 ene 2027")
+        );
+    }
+
+    #[test]
+    fn a_plan_that_ends_after_the_deadline_overruns() {
+        let mut overrun = record(4, 0);
+        overrun.qa_end_date = Some(date!(2027 - 01 - 25));
+        overrun.earliest_open_committed = Some(date!(2027 - 01 - 20));
+        assert_eq!(label(&overrun), "Se pasa");
+        let mut without_qa = record(4, 0);
+        without_qa.earliest_open_committed = Some(date!(2027 - 01 - 10));
+        assert_eq!(label(&without_qa), "Se pasa");
+    }
+
+    #[test]
+    fn delivering_after_the_deadline_or_missing_it_overruns() {
         let mut late = record(2, 2);
-        late.actual_dev_end = Some(date!(2027 - 01 - 18));
+        late.latest_late_delivery = Some(date!(2027 - 01 - 18));
         assert_eq!(label(&late), "Se pasa");
         let mut expired = record(2, 1);
         expired.dev_end_date = Some(date!(2026 - 12 - 10));
+        expired.earliest_open_committed = Some(date!(2026 - 12 - 15));
         assert_eq!(label(&expired), "Se pasa");
     }
 

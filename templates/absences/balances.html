@@ -2,13 +2,101 @@
 {% block title %}Saldos del equipo · Portal de equipo{% endblock %}
 {% block content %}
 <div class="page-head">
-    <div><h1>Saldos del equipo {{ year }}</h1><p>Cupo, uso y saldo de cada persona por tipo de ausencia.</p></div>
+    <div><h1>Saldos del equipo</h1><p>{{ month_name }} {{ year }} · Early por mes, vacaciones por año, permisos sin saldo.</p></div>
     <form method="get" action="/absences/balances" class="filter-bar">
+        <div class="tf up">
+            <select id="f-month" name="month">
+                {% for option in months %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+            </select>
+            <label for="f-month">Mes</label>
+        </div>
         <div class="tf up"><input id="f-year" name="year" type="number" value="{{ year }}" min="2000" max="2100" placeholder=" "><label for="f-year">Año</label></div>
         <button type="submit" class="btn is-quiet">Ver</button>
     </form>
 </div>
 <div id="zone">
-{% include "absences/_balances.html" %}
+    <section class="section">
+        <div class="sec-head"><h2>Early</h2><p>1 por mes por persona · {{ month_lower }} {{ year }}</p></div>
+        <div class="table-wrap">
+            <table class="table stacked">
+                <thead>
+                    <tr>
+                        <th scope="col">Persona</th>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Duración</th>
+                        <th scope="col">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in early %}
+                    <tr>
+                        <td class="primary" data-label="Persona">{{ row.person }}</td>
+                        <td data-label="Fecha">{{ row.date }}</td>
+                        <td data-label="Duración">{{ row.duration }}</td>
+                        <td data-label="Estado"><span class="chip {{ row.tone }}">{{ row.label }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="section">
+        <div class="sec-head"><h2>Vacaciones</h2><p>Cupo anual · {{ year }}</p></div>
+        <div class="table-wrap">
+            <table class="table stacked">
+                <thead>
+                    <tr>
+                        <th scope="col">Persona</th>
+                        <th scope="col" class="num">Cupo</th>
+                        <th scope="col" class="num">Usado</th>
+                        <th scope="col" class="num">Pendiente</th>
+                        <th scope="col" class="num">Saldo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in vacations %}
+                    <tr>
+                        <td class="primary" data-label="Persona">{{ row.person }}</td>
+                        <td class="num" data-label="Cupo">{{ row.quota }}</td>
+                        <td class="num" data-label="Usado">{{ row.used }}</td>
+                        <td class="num" data-label="Pendiente">{{ row.pending }}</td>
+                        <td class="num" data-label="Saldo">{{ row.left }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="section">
+        <div class="sec-head"><h2>Permisos</h2><p>Sin cupo ni saldo · {{ month_lower }} y acumulado {{ year }}</p></div>
+        <div class="table-wrap">
+            <table class="table stacked">
+                <thead>
+                    <tr>
+                        <th scope="col">Persona</th>
+                        <th scope="col" class="num">{{ month_name }}</th>
+                        <th scope="col" class="num">Año {{ year }}</th>
+                        <th scope="col" class="num">Pendiente</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in permissions %}
+                    <tr>
+                        <td class="primary" data-label="Persona">{{ row.person }}</td>
+                        <td class="num" data-label="{{ month_name }}">{{ row.month }}</td>
+                        <td class="num" data-label="Año {{ year }}">{{ row.year }}</td>
+                        <td class="num" data-label="Pendiente">{{ row.pending }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% if !others.is_empty() %}
+    <section class="section">
+        <div class="sec-head"><h2>Otros tipos</h2><p>Cupo según el periodo de cada tipo · {{ month_lower }} {{ year }}</p></div>
+        {% let balances = others %}{% include "absences/_balances.html" %}
+    </section>
+    {% endif %}
 </div>
 {% endblock %}

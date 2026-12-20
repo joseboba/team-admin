@@ -233,7 +233,7 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
     let page = body_text(
         get_as(
             session.app.clone(),
-            "/absences/balances?year=2027",
+            "/absences/balances?year=2027&month=3",
             &session.tl,
         )
         .await,
@@ -241,11 +241,10 @@ async fn hours_count_an_eighth_of_a_day_in_day_quotas_and_stay_hours_in_hour_quo
     .await;
     let permission_row = page
         .split("<tr>")
-        .find(|row| row.contains("Permiso") && row.contains("Ana Dev"))
+        .find(|row| row.contains("data-label=\"Marzo\"") && row.contains("Ana Dev"))
         .unwrap();
-    assert!(permission_row.contains(">10 d</td>"));
-    assert!(permission_row.contains(">0,5 d</td>"));
-    assert!(permission_row.contains(">9,5 d</td>"));
+    assert!(permission_row.contains("data-label=\"Marzo\">0,5 d</td>"));
+    assert!(permission_row.contains("data-label=\"Año 2027\">0,5 d</td>"));
     let early: i64 = sqlx::query_scalar(
         "select absence_usage($1, (select id from absence_types where code = 'early'), 'approved', '2027-03-01', '2027-03-31')::float8",
     )

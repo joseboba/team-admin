@@ -754,7 +754,7 @@ async fn dev_page(
         subtitle: format!("Tu resumen · {}", month.label),
         kpis,
         performance: performance_chart("Tu rendimiento por mes", &months, vec![own, reference]),
-        balances: absences::balances(pool, month.first, Some(user.id), false).await?,
+        balances: absences::balances(pool, month.first, Some(user.id)).await?,
         balances_title: format!("Cupos vigentes en {}", calendar::month_name(month.first)),
     })
 }
